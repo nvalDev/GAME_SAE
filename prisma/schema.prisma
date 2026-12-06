@@ -1,0 +1,211 @@
+// Shared Anabul - 2 Player Co-op Virtual Pet
+// Prisma schema for Neon PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL") // Neon: connection khusus untuk migrasi/push
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  passwordHash String?
+  image         String?
+
+  pets          PetMember[]
+  interactions InteractionLog[]
+  achievements PetAchievement[]
+  timeCapsules TimeCapsule[] @relation("CapsuleAuthor")
+  musicTracks  MusicTrack[]
+  musicPlaylists MusicPlaylist[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Pet {
+  id                    String    @id @default(cuid())
+  name                  String
+  furColor              String    @default("orange") // orange | gray | black | white | cream | tabby
+  level                 Int       @default(1)
+  xp                    Int       @default(0)
+  hunger                Int       @default(80)
+  happiness             Int       @default(80)
+  energy                Int       @default(80)
+  cleanliness           Int       @default(90)
+  sleeping              Boolean   @default(false)
+  adoptedAt             DateTime
+  anniversaryStartDate DateTime?
+  lastUpdatedAt         DateTime  @default(now())
+  inviteCode           String    @unique
+  loveNote             String?
+  // --- Kustomisasi kucing ---
+  nickname             String?   // nama panggilan, mis. "Si Raja Tidur"
+  collarColor          String    @default("#FF5C97") // warna kalung (preset)
+  pattern              String    @default("plain") // plain | stripes | spot
+  bgTheme              String    @default("day") // day | sunset | night
+  // Backsound bersama (publik berdua, BUKAN personal): satu state putar
+  // untuk panggung ini — diubah satu pemain, tampil di pemain lainnya.
+  musicSource        String    @default("library") // library | youtube | playlist
+  musicTrackId       String?
+  musicYoutubeId     String?
+  musicYoutubeTitle  String?
+  musicYoutubeChannel String?
+  musicPlaylistId    String?
+  musicPlaylistIndex Int       @default(0)
+  musicIsPlaying     Boolean   @default(false)
+  musicVolume        Int       @default(60)
+  musicPositionSec   Int       @default(0)
+  musicLoopMode      String    @default("all") // off | all | one
+  musicShuffle       Boolean   @default(false)
+  musicUpdatedAt     DateTime  @default(now())
+
+  members      PetMember[]
+  interactions InteractionLog[]
+  achievements PetAchievement[]
+  timeCapsules TimeCapsule[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Playlist YouTube di admin: kumpulan video yang diputar berurutan sebagai backsound.
+/// Aset kustomisasi kucing/foto profil hasil upload (BYTEA di Neon —
+/// aman di Vercel tanpa persistent disk; fallback ke file bawaan di public/).
+model CatCustomAsset {
+  id        String   @id @default(cuid())
+  who       String // daniel | sae
+  kind      String // sprite | photo
+  emotion   String   @default("") // ekspresi sprite; "" untuk photo
+  data      Bytes
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([who, kind, emotion])
+}
+
+model MusicPlaylist {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  tracks      MusicPlaylistTrack[]
+}
+
+model MusicPlaylistTrack {
+  id           String   @id @default(cuid())
+  playlistId   String
+  youtubeId    String
+  title        String
+  channelTitle String?
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  playlist MusicPlaylist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+
+  @@unique([playlistId, youtubeId])
+}
+
+/// Database lagu backsound panggung (dikelola Daniel dari halaman admin).
+/// Sumbernya file upload (fileName terisi) atau YouTube (youtubeId terisi).
+model MusicTrack {
+  id        String   @id @default(cuid())
+  title     String
+  artist    String?
+  fileName  String?  @unique
+  youtubeId String?
+  // Isi file lagu untuk upload (BYTEA di Neon — aman di serverless tanpa
+  // persistent disk; null untuk track YouTube & upload lama di filesystem)
+  data      Bytes?
+  createdAt DateTime @default(now())
+
+  uploadedById String?
+  uploadedBy   User?   @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  capsules     TimeCapsule[]
+}
+
+/// Botol pesan berjangka (Slow-Burn Time Capsule):
+/// isi disembunyikan sampai unlockAt; setelah itu terbuka sebagai kejutan.
+/// Boleh dibungkus satu lagu: judul/artis/URL disimpan sebagai snapshot
+/// supaya botol tetap bermakna walau lagu dihapus dari database nanti.
+model TimeCapsule {
+  id        String   @id @default(cuid())
+  petId     String
+  authorId  String
+  content   String // maks 200 karakter (divalidasi di API)
+  unlockAt  DateTime
+  openedAt  DateTime?
+  createdAt DateTime @default(now())
+  songId    String?
+  songTitle String?
+  songArtist String?
+  songUrl   String?
+  songData  Bytes?
+
+  pet    Pet         @relation(fields: [petId], references: [id], onDelete: Cascade)
+  author User        @relation("CapsuleAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  song   MusicTrack? @relation(fields: [songId], references: [id], onDelete: SetNull)
+}
+
+model PetMember {
+  id         String   @id @default(cuid())
+  petId     String
+  userId    String
+  // Kustomisasi personal: nama & tujuan kucing milik member ini
+  catName    String?
+  catPurpose String?
+  // Safe Space: mode me-time personal (kucing rehat di kardus, decay pause)
+  isMeTimeMode Boolean @default(false)
+  meTimeNote   String?
+  joinedAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pet  Pet  @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@unique([petId, userId])
+}
+
+model InteractionLog {
+  id        String   @id @default(cuid())
+  petId    String
+  userId   String
+  action   String // PET | FEED | PLAY | CLEAN | SLEEP | LOVE_NOTE
+  emotion  String? // khusus LOVE_NOTE: senang | sedih | capek | malu
+  message  String? // khusus LOVE_NOTE: teks pesan (arsip chat)
+  audioUrl String? // khusus LOVE_NOTE: route file pesan suara (/api/voice/...)
+  audioData Bytes? // isi rekaman (BYTEA di Neon; null untuk teks & file lama di disk)
+  createdAt DateTime @default(now())
+
+  pet  Pet  @relation(fields: [petId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PetAchievement {
+  id           String   @id @default(cuid())
+  petId       String
+  userId      String
+  key         String // achievement key
+  title       String
+  description String?
+  icon        String?
+  isSecret    Boolean  @default(false)
+  unlockedAt  DateTime?
+  progress    Int      @default(0)
+  secretMessage String?
+
+  pet  Pet  @relation(fields: [petId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([petId, key])
+}
