@@ -29,7 +29,9 @@ export async function GET(
 
     const membership = await prisma.petMember.findFirst({
       where: { petId, userId },
-      include: { pet: true, user: true },
+      // Hanya pet yang dipakai di sini; user di-relasi tidak pernah
+      // dikembalikan (dan akan menyeret passwordHash bila ikut terkirim).
+      include: { pet: true },
     });
     if (!membership) {
       return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
@@ -107,9 +109,19 @@ export async function GET(
     }
     const daysTogether = getDaysTogether(pet);
 
+    // Select kolom ringan (tanpa audioData BYTEA): menghemat transfer DB
+    // yang besar di hosting serverless pada setiap muat halaman.
     const logs = await prisma.interactionLog.findMany({
       where: { petId },
-      include: { user: true },
+      select: {
+        id: true,
+        action: true,
+        emotion: true,
+        message: true,
+        audioUrl: true,
+        createdAt: true,
+        user: { select: { id: true, name: true } },
+      },
       orderBy: { createdAt: "desc" },
       take: 20,
     });
@@ -121,17 +133,30 @@ export async function GET(
         action: "LOVE_NOTE",
         OR: [{ message: { not: null } }, { audioUrl: { not: null } }],
       },
-      include: { user: true },
+      select: {
+        id: true,
+        action: true,
+        emotion: true,
+        audioUrl: true,
+        message: true,
+        createdAt: true,
+        userId: true,
+        user: { select: { id: true, name: true } },
+      },
       orderBy: { createdAt: "desc" },
       take: 100,
     });
     const chatLogs = [...chatDesc].reverse();
 
     // Cek & unlock achievement / milestone yang mungkin tercapai.
-    const interactions = await prisma.interactionLog.findMany({
-      where: { petId, action: { not: "LOVE_NOTE" } },
+    // Satu query ringan untuk semua kebutuhan (achievement + affinity):
+    // dulu ada query kedua yang identik untuk affinityLogs.
+    const allInteractions = await prisma.interactionLog.findMany({
+      where: { petId },
+      select: { userId: true, action: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     });
+    const interactions = allInteractions.filter((i) => i.action !== "LOVE_NOTE");
     const unlockedKeys = new Set(
       (
         await prisma.petAchievement.findMany({
@@ -166,6 +191,7 @@ export async function GET(
 
     const unlockedRecords: UnlockedAchievementRecord[] = await prisma.petAchievement.findMany({
       where: { petId },
+      select: { key: true, isSecret: true, unlockedAt: true, progress: true },
     });
 
     const parallelCount = interactions.filter((i) => i.action === "PARALLEL_PLAY").length;
@@ -189,7 +215,19 @@ export async function GET(
 
     const members = await prisma.petMember.findMany({
       where: { petId },
-      include: { user: true },
+      // Field user eksplisit: JANGAN include user utuh — passwordHash ikut
+      // terkirim ke client lewat `members`/`partner` di response JSON.
+      select: {
+        id: true,
+        userId: true,
+        catName: true,
+        catPurpose: true,
+        isMeTimeMode: true,
+        meTimeNote: true,
+        joinedAt: true,
+        lastSeenAt: true,
+        user: { select: { id: true, name: true, email: true, image: true } },
+      },
       orderBy: { joinedAt: "asc" },
     });
     const partner = members.find((m) => m.userId !== userId) ?? null;
@@ -307,7 +345,19 @@ export async function GET(
     const nowForCapsules = new Date();
     const capsuleRows = await prisma.timeCapsule.findMany({
       where: { petId },
-      include: { author: { select: { name: true, email: true } } },
+      // Tanpa songData (BYTEA lagu): lagu botol diputar lewat songUrl.
+      select: {
+        id: true,
+        authorId: true,
+        content: true,
+        unlockAt: true,
+        openedAt: true,
+        createdAt: true,
+        songTitle: true,
+        songArtist: true,
+        songUrl: true,
+        author: { select: { name: true, email: true } },
+      },
       orderBy: [{ unlockAt: "asc" }, { createdAt: "asc" }],
       take: 50,
     });
@@ -334,37 +384,59 @@ export async function GET(
 
     // Affinity dua kucing dari SELURUH riwayat kedua pemain (termasuk
     // love-note) + tanggal botol dibuka — sengaja lambat & butuh dua-duanya.
-    const affinityLogs = await prisma.interactionLog.findMany({
-      where: { petId },
-      select: { userId: true, action: true, createdAt: true },
-      orderBy: { createdAt: "asc" },
-    });
+    // Memakai daftar interaksi yang sama dengan pemeriksaan achievement.
     const relationship = computeRelationship(
-      affinityLogs,
+      allInteractions,
       capsuleRows.filter((c) => c.openedAt).map((c) => c.openedAt as Date)
     );
 
-    return NextResponse.json({
-      pet,
-      status,
-      neglectHours: Math.round(neglectHours * 10) / 10,
-      lastInteractionAt,
-      parallelPlay,
-      capsules,
-      musicTracks,
-      musicState: toMusicStateView(pet),
-      relationship,
-      daysTogether,
-      achievements,
-      logs,
-      chatLogs,
-      partner,
-      members,
-      currentUserId: userId,
-      playerStats,
-      dailyComfortLimits: DAILY_COMFORT_LIMITS,
-      quotaResetAt: getJakartaNextMidnight().toISOString(),
+    // Sidik jari data berat — lane /sync membandingkan ini untuk tahu kapan
+    // muatan lengkap perlu diambil ulang (aksi, chat, kapsul, progress).
+    // Format WAJIB identik dengan /sync (aggregate kapsul yang sama), kalau
+    // tidak client akan memuat ulang payload berat tanpa henti.
+    const capsuleAgg = await prisma.timeCapsule.aggregate({
+      where: { petId },
+      _count: { _all: true },
+      _max: { createdAt: true, openedAt: true },
     });
+    const dataRev = [
+      lastInteractionAt?.toISOString() ?? "",
+      capsuleAgg._count._all,
+      capsuleAgg._max.createdAt?.toISOString() ?? "",
+      capsuleAgg._max.openedAt?.toISOString() ?? "",
+      pet.lastUpdatedAt.toISOString(),
+      pet.sleeping ? "1" : "0",
+      pet.loveNote ?? "",
+    ].join("|");
+
+    return NextResponse.json(
+      {
+        // Waktu server: client mengoreksi selisih jamnya dari ini agar
+        // status ONLINE/terakhir-aktif akurat di semua device.
+        serverNow: nowForHeartbeat.toISOString(),
+        pet,
+        status,
+        neglectHours: Math.round(neglectHours * 10) / 10,
+        lastInteractionAt,
+        parallelPlay,
+        capsules,
+        musicTracks,
+        musicState: toMusicStateView(pet),
+        relationship,
+        daysTogether,
+        achievements,
+        logs,
+        chatLogs,
+        partner,
+        members,
+        currentUserId: userId,
+        playerStats,
+        dailyComfortLimits: DAILY_COMFORT_LIMITS,
+        quotaResetAt: getJakartaNextMidnight().toISOString(),
+        dataRev,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Gagal mengambil state pet." },

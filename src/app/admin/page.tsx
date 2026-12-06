@@ -14,6 +14,7 @@ import {
 } from "@/lib/emotions";
 import CatSprite from "@/components/cats/CatSprite";
 import AdminResetPanel from "@/components/admin/AdminResetPanel";
+import AdminShell from "@/components/admin/AdminShell";
 
 export const dynamic = "force-dynamic";
 
@@ -100,8 +101,19 @@ export default async function AdminPage({
           <p className="font-pixel-body text-xl text-[#B08CA0] leading-tight mt-1">
             Login sebagai: {session.user.name ?? session.user.email} ({session.user.email})
           </p>
+          <div className="mt-3">
+            <Link
+              href="/"
+              className="pixel-btn font-pixel inline-block bg-white text-[#8A6F80] text-[9px] px-4 py-2.5 leading-relaxed"
+            >
+              ← KEMBALI KE PANGGUNG
+            </Link>
+          </div>
         </div>
 
+        <AdminShell
+          rekap={
+            <>
         {/* Kontrol: pilih bulan (SPA, tidak reload) + download PDF */}
         <div className="pixel-card p-4 flex flex-wrap items-end gap-3 animate-fade-in-up">
           <MonthPicker defaultValue={report.monthKey} />
@@ -111,19 +123,7 @@ export default async function AdminPage({
           >
             ↓ DOWNLOAD PDF
           </a>
-          <Link
-            href="/"
-            className="pixel-btn font-pixel bg-[#FFF3EC] text-[#8A6F80] text-[10px] px-4 py-3 leading-relaxed ml-auto"
-          >
-            ← PANGGUNG
-          </Link>
         </div>
-
-        {/* Reset progres (admin saja, terkonfirmasi di server) */}
-        <AdminResetPanel />
-
-        {/* Database lagu backsound panggung */}
-        <MusicLibrary initialTracks={musicTracks} initialPlaylists={musicPlaylists} />
 
         {/* Ringkasan dua anak */}
         <div className="grid md:grid-cols-2 gap-5 items-start">
@@ -348,6 +348,19 @@ export default async function AdminPage({
           </div>
         </section>
 
+        <p className="font-pixel-body text-center text-lg text-[#B08CA0] leading-tight">
+          ★ Rekap diambil dari semua love-note beremosi bulan {report.monthLabel} (zona WIB) ★
+        </p>            </>
+          }
+          musik={
+            <>
+        {/* Database lagu backsound panggung */}
+        <MusicLibrary initialTracks={musicTracks} initialPlaylists={musicPlaylists} />
+
+            </>
+          }
+          chat={
+            <>
         {/* Transkrip chat bulan ini */}
         <section className="pixel-card p-5 animate-fade-in-up" aria-label="Riwayat chat">
           <h2 className="font-pixel text-[10px] sm:text-xs text-[#D94F7C] leading-relaxed mb-1">
@@ -408,9 +421,17 @@ export default async function AdminPage({
           )}
         </section>
 
-        <p className="font-pixel-body text-center text-lg text-[#B08CA0] leading-tight">
-          ★ Rekap diambil dari semua love-note beremosi bulan {report.monthLabel} (zona WIB) ★
-        </p>
+            </>
+          }
+          lainnya={
+            <>
+        {/* Reset progres (admin saja, terkonfirmasi di server) */}
+        <AdminResetPanel />
+
+            </>
+          }
+        />
+
       </div>
     </div>
   );

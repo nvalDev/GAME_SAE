@@ -5,6 +5,7 @@ import Link from "next/link";
 import StatusBar from "./StatusBar";
 import ActionButtons, { type ActionType } from "./ActionButtons";
 import type { ActivityLog, PartnerInfo } from "./PartnerPanel";
+import { formatActivity } from "./PartnerPanel";
 import AchievementGallery from "./AchievementGallery";
 import ProgressTracker from "./ProgressTracker";
 import ActivityLogComponent from "./ActivityLog";
@@ -15,9 +16,10 @@ import { useMusic } from "@/components/music/MusicProvider";
 import type { RelationshipResult } from "@/lib/relationship";
 import PlayerProgress, { type PlayerStat } from "./PlayerProgress";
 import ChatHistory from "./ChatHistory";
+import LoveNoteComposer from "./LoveNoteComposer";
 import CustomizePanel, { type CustomDraft } from "./CustomizePanel";
 import CatSprite from "@/components/cats/CatSprite";
-import { playCatSound, playCatSoundForAction } from "@/lib/sounds";
+import { playCatSound, playCatSoundForAction, playOneShot, notifyExternalAudio } from "@/lib/sounds";
 import { getMood, getStageForDays } from "@/lib/gameLogic";
 import { catWhoFromUser, type CatWho } from "@/lib/catSprites";
 import type { NoteEmotion } from "@/lib/emotions";
@@ -32,6 +34,96 @@ import {
 } from "@/lib/constants";
 import type { AchievementView } from "@/lib/achievements";
 import type { MusicSharedStateView, MusicTrackView } from "@/lib/music";
+
+/**
+ * Cover lagu dari thumbnail YouTube (hqdefault/mqdefault selalu ada).
+ * Lagu file tidak punya cover → kotak ungu ber-nada musik.
+ */
+function MusicCover({
+  videoId,
+  title,
+  hq = false,
+  className,
+}: {
+  videoId: string | null;
+  title: string;
+  hq?: boolean;
+  className?: string;
+}) {
+  if (!videoId) {
+    return (
+      <span
+        aria-hidden
+        className={`flex items-center justify-center bg-[#8A63EF] text-white font-pixel ${className ?? ""}`}
+      >
+        ♪
+      </span>
+    );
+  }
+  const primary = `https://i.ytimg.com/vi/${videoId}/${hq ? "hqdefault" : "mqdefault"}.jpg`;
+  const fallback = `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={primary}
+      alt={title}
+      title={title}
+      loading="lazy"
+      onError={(e) => {
+        if (!e.currentTarget.src.includes("mqdefault")) e.currentTarget.src = fallback;
+      }}
+      className={className}
+    />
+  );
+}
+
+/** Progress bar lagu (tersegmentasi gaya pixel) — membaca posisi dari
+ *  provider lewat polling lokal 500ms, jadi hanya komponen ini yang
+ *  re-render, bukan seluruh dashboard. */
+function PlaybackProgress() {
+  const { getPlaybackInfo, musicOn } = useMusic();
+  const [info, setInfo] = useState({ position: 0, duration: 0 });
+  useEffect(() => {
+    if (!musicOn) {
+      setInfo({ position: 0, duration: 0 });
+      return;
+    }
+    const read = () => setInfo(getPlaybackInfo());
+    read();
+    const t = window.setInterval(read, 500);
+    return () => window.clearInterval(t);
+  }, [musicOn, getPlaybackInfo]);
+  const pct = info.duration > 0 ? Math.min(1, info.position / info.duration) : 0;
+  const segments = 24;
+  const filled = Math.round(pct * segments);
+  const fmt = (s: number) => {
+    const v = Number.isFinite(s) && s > 0 ? s : 0;
+    return `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, "0")}`;
+  };
+  return (
+    <div className="mt-2">
+      <div className="flex gap-1" aria-hidden>
+        {Array.from({ length: segments }).map((_, i) => (
+          <span
+            key={i}
+            className="block h-3 flex-1 border-2 border-[#4A3B47]"
+            style={{
+              backgroundColor: i < filled ? "#FF5C97" : "#FFE4EE",
+              boxShadow:
+                i < filled
+                  ? "inset -2px -2px 0 rgba(0,0,0,0.18), inset 2px 2px 0 rgba(255,255,255,0.35)"
+                  : "inset 2px 2px 0 rgba(232,217,200,0.7)",
+            }}
+          />
+        ))}
+      </div>
+      <div className="flex justify-between font-pixel-body text-base leading-none text-[#8A6F80] mt-1">
+        <span>{fmt(info.position)}</span>
+        <span>{info.duration > 0 ? fmt(info.duration) : "--:--"}</span>
+      </div>
+    </div>
+  );
+}
 
 interface PetState {
   id: string;
@@ -88,6 +180,50 @@ const GESTURE_META: Record<MicroGesture, { glyph: string; label: string; hint: s
   KIRIM_LAGU: { glyph: "♪", label: "LAGU", hint: "Tempelkan stiker lagu kecil di ruangan", bg: "bg-[#54D199]" },
 };
 
+/**
+ * Halaman-halaman dashboard (satu halaman satu fungsi, biar simpel —
+ * kata SAE, UI lama terlalu kompleks dalam satu scroll panjang).
+ * Semua fungsi tetap ada, hanya dipisah per halaman. Halaman aktif juga
+ * disimpan di URL (?tab=...) supaya refresh/back tidak kembali ke awal.
+ */
+type PageKey = "panggung" | "musik" | "catatan" | "botol" | "progress";
+const PAGES: Array<{ key: PageKey; label: string; glyph: string }> = [
+  { key: "panggung", label: "Panggung", glyph: "♥" },
+  { key: "musik", label: "Musik", glyph: "♪" },
+  { key: "catatan", label: "Catatan", glyph: "✉" },
+  { key: "botol", label: "Botol", glyph: "◆" },
+  { key: "progress", label: "Progress", glyph: "★" },
+];
+function pageFromUrl(): PageKey {
+  try {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    return PAGES.some((p) => p.key === t) ? (t as PageKey) : "panggung";
+  } catch {
+    return "panggung";
+  }
+}
+
+/**
+ * Sub-halaman di dalam Progress (kata SAE, Achievement & Log berdampingan
+ * membingungkan — jadi dipisah satu-satu seperti halaman utama):
+ * Ringkasan (kedekatan + hari ini) · Pencapaian · Aktivitas.
+ * Tersimpan di URL sebagai ?tab=progress&sub=...
+ */
+type ProgressTab = "ringkasan" | "pencapaian" | "aktivitas";
+const PROGRESS_TABS: Array<{ key: ProgressTab; label: string; glyph: string }> = [
+  { key: "ringkasan", label: "Ringkasan", glyph: "♥" },
+  { key: "pencapaian", label: "Pencapaian", glyph: "★" },
+  { key: "aktivitas", label: "Aktivitas", glyph: "◆" },
+];
+function progressTabFromUrl(): ProgressTab {
+  try {
+    const t = new URLSearchParams(window.location.search).get("sub");
+    return PROGRESS_TABS.some((p) => p.key === t) ? (t as ProgressTab) : "ringkasan";
+  } catch {
+    return "ringkasan";
+  }
+}
+
 interface PetApiResponse {
   pet?: PetState;
   status?: { hunger: number; happiness: number; energy: number; cleanliness: number };
@@ -106,7 +242,29 @@ interface PetApiResponse {
   currentUserId?: string;
   playerStats?: PlayerStat[];
   quotaResetAt?: string;
+  dataRev?: string;
+  serverNow?: string;
   error?: string;
+}
+
+/** Respons lane sync ringan (/api/pets/[petId]/sync). */
+interface SyncResponse {
+  serverNow?: string;
+  currentUserId?: string;
+  musicState?: MusicSharedStateView;
+  presence?: Array<{
+    userId: string;
+    lastSeenAt: string;
+    isMeTimeMode: boolean;
+    meTimeNote: string | null;
+  }>;
+  status?: { hunger: number; happiness: number; energy: number; cleanliness: number };
+  sleeping?: boolean;
+  neglectHours?: number;
+  parallelPlay?: boolean;
+  lastInteractionAt?: string | null;
+  petPatch?: { level: number; xp: number; sleeping: boolean; loveNote: string | null };
+  dataRev?: string;
 }
 
 export default function Dashboard({ petId }: { petId: string }) {
@@ -179,11 +337,13 @@ export default function Dashboard({ petId }: { petId: string }) {
     toggleShuffle,
     nextTrack,
     prevTrack,
+    jumpToPlaylistIndex,
     applySharedMusicState,
     musicOn,
     musicVolume,
     changeVolume,
     toggleMusic,
+    playbackBlocked,
   } = useMusic();
   const [achievements, setAchievements] = useState<AchievementView[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
@@ -206,8 +366,91 @@ export default function Dashboard({ petId }: { petId: string }) {
   const [customSaving, setCustomSaving] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [activePage, setActivePage] = useState<PageKey>(() =>
+    typeof window === "undefined" ? "panggung" : pageFromUrl()
+  );
+  // Notifikasi aktivitas pasangan: toast sesaat + badge angka di tombol
+  // Progress & sub-tombol Aktivitas (dibersihkan saat membuka Aktivitas).
+  const [activityToast, setActivityToast] = useState<{
+    id: string;
+    text: string;
+    at: number;
+  } | null>(null);
+  const [unreadActivity, setUnreadActivity] = useState(0);
+  // Popup shortcut chat di halaman Panggung (tanpa pindah halaman).
+  const [chatPopupOpen, setChatPopupOpen] = useState(false);
+  const seenLogIdsRef = useRef<Set<string>>(new Set());
+  const seenLogInitRef = useRef(false);
+  const activePageRef = useRef<PageKey>(activePage);
+  useEffect(() => {
+    activePageRef.current = activePage;
+  }, [activePage]);
+  const [progressTab, setProgressTab] = useState<ProgressTab>(() =>
+    typeof window === "undefined" ? "ringkasan" : progressTabFromUrl()
+  );
+  const progressTabRef = useRef<ProgressTab>(progressTab);
+  useEffect(() => {
+    progressTabRef.current = progressTab;
+  }, [progressTab]);
+  const goToPage = useCallback((p: PageKey) => {
+    setActivePage(p);
+    activePageRef.current = p;
+    try {
+      window.history.replaceState(
+        null,
+        "",
+        p === "progress" ? `?tab=progress&sub=${progressTabRef.current}` : `?tab=${p}`
+      );
+    } catch {
+      // abaikan — navigasi tab tetap jalan tanpa URL
+    }
+    window.scrollTo({ top: 0 });
+  }, []);
+  const goToProgressTab = useCallback((t: ProgressTab) => {
+    setProgressTab(t);
+    progressTabRef.current = t;
+    if (t === "aktivitas") setUnreadActivity(0);
+    try {
+      window.history.replaceState(null, "", `?tab=progress&sub=${t}`);
+    } catch {
+      // abaikan
+    }
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  // Toast aktivitas hilang sendiri setelah 6 detik.
+  useEffect(() => {
+    if (!activityToast) return;
+    const t = window.setTimeout(() => setActivityToast(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [activityToast]);
 
   const unlockedKeysRef = useRef<Set<string>>(new Set());
+  // Urutan respons muat-penuh (anti balapan: respons lama tidak boleh
+  // menimpa yang lebih baru) & sidik jari data sinkron terakhir.
+  const loadSeqRef = useRef(0);
+  const dataRevRef = useRef<string>("");
+  const meTimeDirtyRef = useRef(false);
+  // Selisih jam server − jam device, dipelajari dari serverNow tiap
+  // respons sync/muat. Status ONLINE dihitung dengan jam server terkoreksi
+  // ini, jadi akurat walau jam HP/browser meleset beberapa menit.
+  const serverOffsetRef = useRef(0);
+  const serverNowMs = useCallback(
+    () => Date.now() + serverOffsetRef.current,
+    []
+  );
+  const noteServerNow = useCallback((iso?: string) => {
+    if (!iso) return;
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return;
+    const off = ms - Date.now();
+    if (Math.abs(off) < 300_000) serverOffsetRef.current = off;
+  }, []);
+  // Peringatan "pasangan baru online": stempel waktu (jam device) saat
+  // transisi offline→online terdeteksi dari lane sync.
+  const [partnerJustOnlineAt, setPartnerJustOnlineAt] = useState<number | null>(null);
+  const prevPartnerOnlineRef = useRef<boolean | null>(null);
+  const lastPartnerAlertAtRef = useRef(0);
   // Deteksi note baru masuk (untuk sound gombal/malu saat diterima)
   const seenChatIdsRef = useRef<Set<string>>(new Set());
   const seenChatInitRef = useRef(false);
@@ -242,9 +485,11 @@ export default function Dashboard({ petId }: { petId: string }) {
 
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
-      const res = await fetch(`/api/pets/${petId}`);
+      const res = await fetch(`/api/pets/${petId}`, { cache: "no-store" });
       const data: PetApiResponse = await res.json();
+      if (seq !== loadSeqRef.current) return; // sudah ada muat yang lebih baru
       if (!res.ok || !data.pet) {
         setError("Gagal memuat data kucing.");
         return;
@@ -273,6 +518,43 @@ export default function Dashboard({ petId }: { petId: string }) {
       }
       setAchievements(data.achievements ?? []);
       setLogs(data.logs ?? []);
+      // Notifikasi aktivitas pasangan: bandingkan log dengan yang sudah
+      // pernah terlihat. Muat pertama hanya mengisi baseline (tidak ada
+      // toast retroaktif). Aksi milik sendiri & sesi parallel-play tidak
+      // dinotifikasi (yang kedua sudah punya banner sendiri di panggung).
+      {
+        const freshLogs = (data.logs ?? []).filter((l) => !seenLogIdsRef.current.has(l.id));
+        freshLogs.forEach((l) => seenLogIdsRef.current.add(l.id));
+        if (seenLogInitRef.current) {
+          const partnerLogs = freshLogs.filter(
+            (l) => l.user?.id && l.user.id !== data.currentUserId && l.action !== "PARALLEL_PLAY"
+          );
+          if (partnerLogs.length > 0) {
+            const latest = partnerLogs[0];
+            setActivityToast({
+              id: latest.id,
+              text: formatActivity(latest.action, latest.user?.name ?? "Pasanganmu", data.pet.name),
+              at: Date.now(),
+            });
+            const viewingActivity =
+              activePageRef.current === "progress" &&
+              progressTabRef.current === "aktivitas";
+            if (!viewingActivity) {
+              setUnreadActivity((n) => Math.min(99, n + partnerLogs.length));
+            }
+            if (
+              latest.action === "TITIP_SNACK" ||
+              latest.action === "SELIMUTIN" ||
+              latest.action === "HEADPAT_JARAK_JAUH" ||
+              latest.action === "KIRIM_LAGU"
+            ) {
+              playCatSound("gombal");
+            }
+          }
+        } else {
+          seenLogInitRef.current = true;
+        }
+      }
       setChatLogs(data.chatLogs ?? []);
       // Note BARU dari pasangan: senang -> cihuy (gombal), malu -> mwehehe.
       {
@@ -297,17 +579,152 @@ export default function Dashboard({ petId }: { petId: string }) {
       setPlayerStats(data.playerStats ?? []);
       setCurrentUserId(data.currentUserId ?? null);
       setQuotaResetAt(data.quotaResetAt ?? null);
+      noteServerNow(data.serverNow);
+      if (data.dataRev) dataRevRef.current = data.dataRev;
       setError(null);
     } catch {
-      setError("Koneksi gagal. Coba lagi.");
+      if (seq === loadSeqRef.current) setError("Koneksi gagal. Coba lagi.");
     }
   }, [petId]);
 
+  // Sinkronisasi realtime (aman di hosting serverless): lane RINGAN
+  // /sync tiap 1,5 detik saat tab terlihat — isinya state musik bersama,
+  // presence/terakhir-online kedua pemain, status decay, dan sidik jari
+  // data berat. Payload lengkap hanya dimuat ulang bila sidik jari itu
+  // berubah (aksi/chat/kapsul baru) atau dipicu aksi lokal. Berhenti
+  // total saat tab hidden/offline (hemat baterai & kuota server), jalan
+  // lagi seketika saat tab terlihat/fokus/online. Satu tick menunggu
+  // respons sebelumnya selesai (inFlight) — tidak ada request tumpang
+  // tindih walau focus/visibility menembak beruntun.
   useEffect(() => {
-    load();
-    const interval = setInterval(load, 4000);
-    return () => clearInterval(interval);
-  }, [load]);
+    void load();
+    let cancelled = false;
+    let timer: number | null = null;
+    let failures = 0;
+    let inFlight = false;
+
+    const schedule = (ms: number) => {
+      if (cancelled) return;
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(tick, ms);
+    };
+
+    const tick = async () => {
+      if (cancelled) return;
+      if (document.visibilityState !== "visible" || !navigator.onLine) {
+        schedule(3000);
+        return;
+      }
+      if (inFlight) {
+        schedule(1200);
+        return;
+      }
+      inFlight = true;
+      try {
+        const res = await fetch(`/api/pets/${petId}/sync`, { cache: "no-store" });
+        if (cancelled) return;
+        if (!res.ok) throw new Error("Sinkronisasi gagal.");
+        const data = (await res.json().catch(() => ({}))) as SyncResponse;
+        if (cancelled) return;
+        failures = 0;
+        noteServerNow(data.serverNow);
+
+        if (data.musicState) {
+          applySharedMusicState({ ...data.musicState, petId });
+        }
+        if (data.status) {
+          const ns = data.status;
+          // Hindari re-render tiap 1,5 detik bila angka status tidak berubah
+          // (HP terasa lebih mulus saat musik berjalan).
+          setStatus((prev) =>
+            prev.hunger === ns.hunger &&
+            prev.happiness === ns.happiness &&
+            prev.energy === ns.energy &&
+            prev.cleanliness === ns.cleanliness
+              ? prev
+              : ns
+          );
+        }
+        if (typeof data.neglectHours === "number") setNeglectHours(data.neglectHours);
+        if (typeof data.parallelPlay === "boolean") setParallelPlay(data.parallelPlay);
+        if (data.petPatch) {
+          const patch = data.petPatch;
+          setPet((prev) =>
+            prev &&
+            prev.level === patch.level &&
+            prev.xp === patch.xp &&
+            prev.sleeping === patch.sleeping &&
+            (prev.loveNote ?? null) === (patch.loveNote ?? null)
+              ? prev
+              : prev
+                ? { ...prev, level: patch.level, xp: patch.xp, sleeping: patch.sleeping, loveNote: patch.loveNote }
+                : prev
+          );
+          setLoveNote(patch.loveNote ?? null);
+        }
+        if (data.presence && data.presence.length > 0) {
+          const byUser = new Map(data.presence.map((p) => [p.userId, p]));
+          setPlayerStats((prev) => {
+            let changed = false;
+            const next = prev.map((s) => {
+              const p = byUser.get(s.userId);
+              if (
+                p &&
+                (s.lastSeenAt !== p.lastSeenAt ||
+                  s.isMeTimeMode !== p.isMeTimeMode ||
+                  s.meTimeNote !== p.meTimeNote)
+              ) {
+                changed = true;
+                return { ...s, lastSeenAt: p.lastSeenAt, isMeTimeMode: p.isMeTimeMode, meTimeNote: p.meTimeNote };
+              }
+              return s;
+            });
+            return changed ? next : prev;
+          });
+          setPartner((prev) => {
+            if (!prev) return prev;
+            const p = byUser.get(prev.userId);
+            if (!p) return prev;
+            return new Date(prev.lastSeenAt).getTime() === new Date(p.lastSeenAt).getTime()
+              ? prev
+              : { ...prev, lastSeenAt: p.lastSeenAt as unknown as Date };
+          });
+        }
+        if (data.dataRev && data.dataRev !== dataRevRef.current) {
+          const prevRev = dataRevRef.current;
+          dataRevRef.current = data.dataRev;
+          // Sidik jari berubah = ada aksi/chat/kapsul baru (dari device
+          // pasangan): ambil payload lengkapnya sekali.
+          if (prevRev) void load();
+        }
+
+        inFlight = false;
+        schedule(1500);
+      } catch {
+        inFlight = false;
+        if (cancelled) return;
+        failures += 1;
+        schedule(Math.min(30_000, 1500 * 2 ** failures));
+      }
+    };
+
+    const kick = () => schedule(0);
+    const onVis = () => {
+      if (document.visibilityState === "visible") kick();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", kick);
+    window.addEventListener("online", kick);
+    schedule(1500);
+
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", kick);
+      window.removeEventListener("online", kick);
+    };
+  }, [load, petId, applySharedMusicState]);
 
   const prevUnlockedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -375,13 +792,7 @@ export default function Dashboard({ petId }: { petId: string }) {
         setActionReaction(data.reaction);
         if (data.reaction === "kesal") {
           setError(`Ups, kucingnya mau jeda dulu... ${data.message}`);
-          try {
-            const audio = new Audio("/assets/cat-mad.mp3");
-            audio.volume = 0.55;
-            void audio.play().catch(() => undefined);
-          } catch {
-            // abaikan
-          }
+          playOneShot("/assets/cat-mad.mp3", 0.55);
         } else {
           setNotice(`Kucingnya minta jeda sebentar... ${data.message}`);
         }
@@ -487,6 +898,7 @@ export default function Dashboard({ petId }: { petId: string }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Gagal mengubah me-time.");
+      meTimeDirtyRef.current = false;
       setPlayerStats((prev) =>
         prev.map((s) =>
           s.isCurrentUser || s.userId === currentUserId
@@ -534,13 +946,7 @@ export default function Dashboard({ petId }: { petId: string }) {
       }, 2700);
       const sound = GESTURE_META[gesture].sound;
       if (sound) {
-        try {
-          const audio = new Audio(sound);
-          audio.volume = 0.5;
-          void audio.play().catch(() => undefined);
-        } catch {
-          // abaikan
-        }
+        playOneShot(sound, 0.5);
       }
       if (data.newlyUnlocked?.[0]) setNewlyUnlocked(data.newlyUnlocked[0]);
       void load();
@@ -725,13 +1131,7 @@ export default function Dashboard({ petId }: { petId: string }) {
     const negativeMoods = ["sad", "lonely", "overfull", "hungry", "dirty", "tired"];
     if (prev && negativeMoods.includes(mood) && !negativeMoods.includes(prev)) {
       // bunyi kucing "marah" saat mood terganggu / status rendah
-      try {
-        const audio = new Audio("/assets/cat-mad.mp3");
-        audio.volume = 0.55;
-        audio.play().catch(() => undefined);
-      } catch {
-        // abaikan
-      }
+      playOneShot("/assets/cat-mad.mp3", 0.55);
     }
     prevMoodRef.current = mood;
   }, [mood]);
@@ -829,12 +1229,24 @@ export default function Dashboard({ petId }: { petId: string }) {
       setMeTimeCustom(currentStat?.meTimeNote ?? "");
     }
   }, [currentStat?.meTimeNote]);
+
   const canToggleMusic =
     musicSource === "youtube"
       ? !!bgYtVideo
       : musicSource === "playlist"
         ? !!playlistTrack
         : !!currentTrack;
+  // Kartu "lagu yang sedang diputar" di halaman Musik.
+  const nowPlaying =
+    musicSource === "youtube"
+      ? { title: bgYtVideo?.title ?? null, artist: bgYtVideo?.channelTitle ?? null, videoId: bgYtVideo?.videoId ?? null }
+      : musicSource === "playlist"
+        ? { title: playlistTrack?.title ?? null, artist: playlistTrack?.channelTitle ?? null, videoId: playlistTrack?.youtubeId ?? null }
+        : {
+            title: currentTrack?.title ?? null,
+            artist: currentTrack?.artist ?? null,
+            videoId: currentTrack?.source === "youtube" ? currentTrack.youtubeId : null,
+          };
   const meTimeByWho: Partial<Record<CatWho, { active: boolean; note: string | null }>> = {
     sae: { active: saeStat?.isMeTimeMode ?? false, note: saeStat?.meTimeNote ?? null },
     daniel: {
@@ -844,8 +1256,77 @@ export default function Dashboard({ petId }: { petId: string }) {
   };
   const myMeTime = currentStat?.isMeTimeMode ?? false;
   const myMeTimeNote = currentStat?.meTimeNote ?? METIME_NOTES[0];
+
+  // Keterangan me-time tersimpan OTOMATIS: setelah berhenti mengetik
+  // ~0,9 detik, teks langsung dikirim ke server (tanpa notice, tanpa
+  // muat ulang penuh) — pasangan langsung bisa membaca "lagi ngapain"
+  // walau pemain lupa menekan SIMPAN / menutup tab.
+  useEffect(() => {
+    if (!myMeTime || !meTimeDirtyRef.current) return;
+    const note = meTimeCustom.trim();
+    if (!note || note === (currentStat?.meTimeNote ?? "")) return;
+    const t = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const res = await fetch(`/api/pets/${petId}/me-time`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ active: true, note }),
+          });
+          if (!res.ok) return; // tombol SIMPAN manual tetap tersedia
+          meTimeDirtyRef.current = false;
+          setPlayerStats((prev) =>
+            prev.map((s) =>
+              s.isCurrentUser || s.userId === currentUserId
+                ? { ...s, isMeTimeMode: true, meTimeNote: note }
+                : s
+            )
+          );
+        } catch {
+          // diam saja — dicoba lagi saat edit berikutnya / SIMPAN manual
+        }
+      })();
+    }, 900);
+    return () => window.clearTimeout(t);
+  }, [meTimeCustom, myMeTime, currentStat?.meTimeNote, currentUserId, petId]);
+  // Online dihitung dengan jam server terkoreksi (serverNowMs) — akurat
+  // di semua device walau jam lokal meleset.
   const isOnlineStat = (s: PlayerStat | null) =>
-    s ? Date.now() - new Date(s.lastSeenAt).getTime() < 45_000 : true;
+    s ? serverNowMs() - new Date(s.lastSeenAt).getTime() < 45_000 : true;
+  const partnerOnlineNow = partnerStat ? isOnlineStat(partnerStat) : false;
+  const partnerWhoNow = partnerStat ? whoForStat(partnerStat) : null;
+
+  // Peringatan "pasangan baru saja online": transisi offline → online
+  // terdeteksi dari lane sync (presence merge tiap 1,5 detik). Banner di
+  // panggung (dekat foto profil pasangan) tampil sesaat + bunyi gombal
+  // lembut, dengan cooldown 60 detik supaya tidak berulang-ulang bila
+  // koneksi pasangan naik-turun di batas 45 detik.
+  useEffect(() => {
+    const prev = prevPartnerOnlineRef.current;
+    // Pertama kali data pasangan diketahui: jadikan baseline tanpa
+    // peringatan (banner hanya untuk kedatangan baru SETELAH sesi jalan).
+    if (prev === null) {
+      if (partnerStat) prevPartnerOnlineRef.current = partnerOnlineNow;
+      return;
+    }
+    prevPartnerOnlineRef.current = partnerOnlineNow;
+    if (prev === false && partnerOnlineNow) {
+      const now = Date.now();
+      if (now - lastPartnerAlertAtRef.current >= 60_000) {
+        lastPartnerAlertAtRef.current = now;
+        setPartnerJustOnlineAt(now);
+        playCatSound("gombal");
+      }
+    }
+    // partnerStat berubah identitas tiap merge presence (lane sync)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partnerStat]);
+
+  useEffect(() => {
+    if (!partnerJustOnlineAt) return;
+    const t = window.setTimeout(() => setPartnerJustOnlineAt(null), 9000);
+    return () => window.clearTimeout(t);
+  }, [partnerJustOnlineAt]);
   const previewNickname = pet?.nickname ?? null;
   const openedYoutubeId = (() => {
     if (!openedCapsule?.songUrl?.includes("youtube.com")) return null;
@@ -928,7 +1409,98 @@ export default function Dashboard({ petId }: { petId: string }) {
           )}
         </div>
 
-        {/* Panggung utama — semua tampilan kucing ada di atas sini */}
+        {/* Navigasi halaman — satu halaman satu fungsi, simpel buat SAE:
+            tidak semua ditumpuk dalam satu scroll lagi. */}
+        <nav
+          aria-label="Halaman-halaman"
+          className="sticky top-2 z-40 overflow-x-auto overscroll-contain pb-0.5"
+        >
+          <div className="flex gap-1.5 sm:gap-2 justify-start sm:justify-center min-w-max sm:min-w-0 px-0.5">
+            {PAGES.map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => goToPage(p.key)}
+                aria-current={activePage === p.key ? "page" : undefined}
+                className={`pixel-btn font-pixel text-[9px] sm:text-[10px] px-3 sm:px-4 py-2.5 sm:py-3 leading-relaxed whitespace-nowrap ${
+                  activePage === p.key
+                    ? "bg-[#FF5C97] text-white"
+                    : "bg-white text-[#D94F7C]"
+                }`}
+              >
+                {p.glyph} {p.label.toUpperCase()}
+                {p.key === "panggung" && partnerOnlineNow && (
+                  <span
+                    aria-label="pasangan sedang online"
+                    className="inline-block align-middle w-2 h-2 ml-1.5 rounded-full bg-[#2BB87E] animate-pulse"
+                  />
+                )}
+                {p.key === "musik" && musicOn && (
+                  <span
+                    aria-label="musik sedang jalan"
+                    className="inline-block align-middle w-2 h-2 ml-1.5 rounded-full bg-[#2BB87E] animate-pulse"
+                  />
+                )}
+                {p.key === "progress" && unreadActivity > 0 && (
+                  <span
+                    aria-label={`${unreadActivity} aktivitas baru dari pasangan`}
+                    className="inline-flex items-center justify-center align-middle min-w-5 h-5 px-1 ml-1.5 rounded-full bg-[#FF5C97] text-white font-pixel text-[8px] leading-none border-2 border-[#4A3B47]"
+                  >
+                    {unreadActivity > 99 ? "99+" : unreadActivity}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </nav>
+
+        {/* Toast aktivitas pasangan — muncul di halaman mana pun,
+            ketuk untuk lompat ke Progress (log aktivitas ada di sana). */}
+        {activityToast && (
+          <div className="fixed inset-x-0 top-[76px] sm:top-[84px] z-50 flex justify-center px-3 pointer-events-none">
+            <div
+              role="status"
+              aria-live="polite"
+              className="pointer-events-auto w-full max-w-md border-[3px] border-[#2BB87E] bg-[#E2F8EE] shadow-[4px_4px_0_#2BB87E] px-4 py-2.5 flex items-start gap-2 animate-fade-in-up"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setActivityToast(null);
+                  goToPage("progress");
+                  goToProgressTab("aktivitas");
+                }}
+                className="flex-1 text-left min-w-0 cursor-pointer"
+              >
+                <span className="font-pixel-body text-lg sm:text-xl leading-tight text-[#14532d] block">
+                  ♥ {activityToast.text}
+                </span>
+                <span className="font-pixel-body text-sm leading-none text-[#8A6F80] block mt-0.5">
+                  ketuk buat lihat aktivitas terakhir ♥
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="Tutup notifikasi aktivitas"
+                onClick={() => setActivityToast(null)}
+                className="pixel-btn bg-white text-[#14532d] font-pixel text-[9px] px-2 py-1 leading-none flex-none"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Error tampil di semua halaman (dulu hanya di panggung) */}
+        {error && (
+          <div role="alert" className="pixel-error font-pixel-body px-4 py-2.5 text-xl leading-tight">
+            ⚠ {error}
+          </div>
+        )}
+
+        {/* Halaman Panggung — semua tampilan kucing ada di atas sini */}
+        {activePage === "panggung" && (
+          <>
         <PetStage
           nickname={previewNickname}
           stageLabel={stage.label}
@@ -958,10 +1530,19 @@ export default function Dashboard({ petId }: { petId: string }) {
           danielCatPurpose={danielStat?.catPurpose ?? null}
           saeOnline={isOnlineStat(saeStat)}
           danielOnline={isOnlineStat(danielStat)}
+          partnerWho={partnerWhoNow}
+          partnerOnline={partnerOnlineNow}
+          partnerLastSeenAt={partnerStat?.lastSeenAt ?? null}
+          selfLastSeenAt={currentStat?.lastSeenAt ?? null}
+          partnerJustOnline={partnerJustOnlineAt !== null}
           parallelPlay={parallelPlay}
           meTimeByWho={meTimeByWho}
           capsules={capsules}
-          onCapsuleClick={(id) => void openCapsule(id)}
+          onCapsuleClick={(id) => {
+            void openCapsule(id);
+            // Isi botol yang terbuka tampil di halaman Botol.
+            goToPage("botol");
+          }}
           gestureWho={gestureWho}
           gestureAction={gestureAction}
           onCanvasAction={(a, opts) => performAction(a as ActionType, opts)}
@@ -1009,7 +1590,10 @@ export default function Dashboard({ petId }: { petId: string }) {
                 <input
                   ref={meTimeInputRef}
                   value={meTimeCustom}
-                  onChange={(e) => setMeTimeCustom(e.target.value)}
+                  onChange={(e) => {
+                    setMeTimeCustom(e.target.value);
+                    meTimeDirtyRef.current = true;
+                  }}
                   maxLength={METIME_NOTE_MAX}
                   placeholder="Lagi ngapain? mis: lagi gambar, lagi dengerin lagu..."
                   aria-label="Keterangan lagi ngapain saat me-time"
@@ -1036,11 +1620,6 @@ export default function Dashboard({ petId }: { petId: string }) {
           </div>
 
           <StatusBar status={status} mood={mood} />
-          {error && (
-            <div role="alert" className="pixel-error font-pixel-body px-4 py-2.5 text-xl leading-tight">
-              ⚠ {error}
-            </div>
-          )}
           <ActionButtons
             sleeping={pet.sleeping}
             onAction={performAction}
@@ -1083,6 +1662,85 @@ export default function Dashboard({ petId }: { petId: string }) {
             </p>
           </div>
 
+        </PetStage>
+          </>
+        )}
+
+        {/* Halaman Musik — player tetap hidup di layout, jadi musik tidak putus saat pindah halaman */}
+        {activePage === "musik" && (
+          <section className="pixel-panel p-3 sm:p-5 animate-fade-in-up" aria-label="Musik panggung berdua">
+            <h2 className="font-pixel text-[10px] sm:text-xs text-[#D94F7C] leading-relaxed mb-1">
+              ♪ MUSIK KITA
+            </h2>
+            <p className="font-pixel-body text-lg sm:text-xl leading-tight text-[#8A6F80] mb-3">
+              Pilih lagu &amp; atur volumenya di sini ya — musiknya tetap jalan saat pindah halaman atau web ditinggalkan ♥
+            </p>
+            <p
+              role="status"
+              className="font-pixel-body text-base sm:text-lg leading-tight mb-3"
+              style={{ color: partnerOnlineNow ? "#14532d" : "#8A6F80" }}
+            >
+              {partnerOnlineNow
+                ? "♥ Pasanganmu lagi online — lagu ini persis sama yang kalian dengarkan berdua, pelan-pelan aja ya ♥"
+                : "Pasanganmu belum terlihat online — semua pilihan lagumu tetap tersimpan untuk kalian berdua ♥"}
+            </p>
+
+            {/* Kartu lagu yang sedang diputar — cover dari YouTube */}
+            <div className="mx-auto w-full max-w-md mb-4">
+              <div className="border-[3px] border-[#4A3B47] bg-white shadow-[5px_5px_0_#4A3B47] p-3">
+                <button
+                  type="button"
+                  onClick={() => void toggleMusic()}
+                  disabled={!canToggleMusic}
+                  title={musicOn ? "Jeda" : "Putar"}
+                  aria-label={musicOn ? "Jeda musik" : "Putar musik"}
+                  className="block w-full cursor-pointer disabled:cursor-default"
+                >
+                  <MusicCover
+                    videoId={nowPlaying.videoId}
+                    title={nowPlaying.title ?? "Belum ada lagu"}
+                    hq
+                    className="pixel-img block w-full aspect-video object-cover border-2 border-[#4A3B47] bg-[#FFE4EE]"
+                  />
+                </button>
+                <p className="font-pixel-body text-xl sm:text-2xl leading-tight text-[#4A3B47] mt-2 text-center line-clamp-2">
+                  {nowPlaying.title ??
+                    (musicSource === "playlist"
+                      ? "Playlist ini masih kosong... tambahkan lagu di Admin ya ♥"
+                      : "Belum ada lagu dipilih ♥")}
+                </p>
+                <p className="font-pixel-body text-lg leading-tight text-[#8A6F80] text-center truncate">
+                  {nowPlaying.artist ?? "♪ Musik panggung kita"}
+                </p>
+                {musicSource === "playlist" && playlistTrack && currentPlaylist && (
+                  <p className="font-pixel-body text-base leading-tight text-[#B08CA0] text-center mt-0.5">
+                    Lagu {playlistIndex + 1} dari {currentPlaylist.tracks.length} · {currentPlaylist.title}
+                  </p>
+                )}
+                <PlaybackProgress />
+                {playbackBlocked ? (
+                  <p className="font-pixel-body text-center text-base sm:text-lg leading-tight text-[#D94F7C] mt-1.5">
+                    ♥ Lagu buat berdua sudah siap — ketuk layar sekali ya biar bunyi bareng ♪
+                  </p>
+                ) : !musicOn && partnerOnlineNow && canToggleMusic ? (
+                  <button
+                    type="button"
+                    onClick={() => void toggleMusic()}
+                    className="pixel-btn bg-[#FF5C97] text-white font-pixel text-[9px] px-4 py-2 leading-relaxed mt-2 mx-auto block"
+                  >
+                    ♪ DENGER BARENG — PUTAR ♥
+                  </button>
+                ) : (
+                  <p className="font-pixel-body text-center text-base leading-tight text-[#B08CA0] mt-1">
+                    {musicOn
+                      ? partnerOnlineNow
+                        ? "♪ Lagi denger bareng sama dia ♥"
+                        : "♪ Lagi muter buat berdua..."
+                      : "Ketuk covernya buat putar ya ♥"}
+                  </p>
+                )}
+              </div>
+            </div>
           {/* Backsound panggung: toggle on/off + pilih sumber (perpustakaan / YouTube) */}
           <div className="relative flex flex-wrap items-center justify-center gap-2 border-[3px] border-[#4A3B47] bg-[#FFF3EC] shadow-[3px_3px_0_#4A3B47] px-3 py-2">
             {/* Player YouTube tak terlihat — backsound murni latar.
@@ -1326,7 +1984,65 @@ export default function Dashboard({ petId }: { petId: string }) {
               {volumeStepper}
             </div>
           </div>
-        </PetStage>
+
+            {/* Preview isi playlist dengan cover YouTube — klik buat lompat */}
+            {musicSource === "playlist" && currentPlaylist && (
+              <div className="mt-4">
+                <h3 className="font-pixel text-[10px] sm:text-xs text-[#D94F7C] leading-relaxed">
+                  ♪ ISI PLAYLIST — {currentPlaylist.title.toUpperCase()} ({currentPlaylist.tracks.length})
+                </h3>
+                {currentPlaylist.tracks.length === 0 ? (
+                  <p className="font-pixel-body text-lg text-[#B08CA0] leading-tight mt-2">
+                    Playlist ini masih kosong... tambahkan lagu di Admin ya ♥
+                  </p>
+                ) : (
+                  <ol className="mt-2 space-y-1.5 max-h-80 overflow-y-auto overscroll-contain pr-1">
+                    {currentPlaylist.tracks.map((t, i) => {
+                      const active = i === playlistIndex;
+                      return (
+                        <li key={t.id}>
+                          <button
+                            type="button"
+                            onClick={() => jumpToPlaylistIndex(i)}
+                            aria-current={active ? "true" : undefined}
+                            title={active ? "Lagu ini yang sedang diputar" : `Putar: ${t.title}`}
+                            className={`w-full flex items-center gap-2.5 text-left border-2 px-2 py-1.5 ${
+                              active
+                                ? "border-[#FF5C97] bg-[#FFF0F6] shadow-[3px_3px_0_#FF5C97]"
+                                : "border-[#4A3B47] bg-white shadow-[2px_2px_0_#4A3B47]"
+                            }`}
+                          >
+                            <span className="font-pixel text-[10px] text-[#B08CA0] w-6 flex-none text-center">
+                              {active ? "♪" : i + 1}
+                            </span>
+                            <MusicCover
+                              videoId={t.youtubeId}
+                              title={t.title}
+                              className="w-20 aspect-video object-cover border border-[#4A3B47] flex-none bg-[#FFE4EE]"
+                            />
+                            <span className="flex-1 min-w-0">
+                              <span className="font-pixel-body block text-lg leading-tight text-[#4A3B47] truncate">
+                                {t.title}
+                              </span>
+                              <span className="font-pixel-body block text-sm leading-none text-[#8A6F80] truncate">
+                                {t.channelTitle ?? "YouTube Music"}
+                              </span>
+                            </span>
+                            {active && (
+                              <span className="font-pixel text-[8px] text-[#FF5C97] flex-none">
+                                {musicOn ? "MUTER ♪" : "LAGU INI"}
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Panel kustomisasi (toggle dari header) */}
         {customOpen && customDraft && (
@@ -1341,23 +2057,81 @@ export default function Dashboard({ petId }: { petId: string }) {
           />
         )}
 
-        {/* Affinity dua kucing: Teman -> Temen Baik -> Jadian -> True Love -> Soulmate */}
-        <RelationshipPanel relationship={relationship} />
+        {activePage === "progress" && (
+          <>
+            <p className="font-pixel-body text-center text-lg sm:text-xl leading-tight text-[#8A6F80]">
+              Pilih bagiannya ya — satu-satu aja, pelan-pelan ♥
+            </p>
 
-        {/* Progress masing-masing: SAE vs Daniel */}
-        <PlayerProgress
-          playerStats={playerStats}
-          mood={mood}
-          sleeping={pet.sleeping}
-          loveNote={loveNote}
-          onSendNote={sendLoveNote}
-          onSendVoice={sendVoice}
-          quotaResetAt={quotaResetAt}
-        />
+            {/* Sub-navigasi Progress: Ringkasan · Pencapaian · Aktivitas */}
+            <nav aria-label="Bagian Progress" className="flex justify-center gap-1.5 sm:gap-2 flex-wrap">
+              {PROGRESS_TABS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => goToProgressTab(t.key)}
+                  aria-current={progressTab === t.key ? "page" : undefined}
+                  className={`pixel-btn font-pixel text-[9px] sm:text-[10px] px-3 sm:px-4 py-2.5 leading-relaxed whitespace-nowrap ${
+                    progressTab === t.key
+                      ? "bg-[#8A63EF] text-white"
+                      : "bg-white text-[#8A63EF]"
+                  }`}
+                  style={progressTab === t.key ? undefined : { borderColor: "#8A63EF" }}
+                >
+                  {t.glyph} {t.label.toUpperCase()}
+                  {t.key === "aktivitas" && unreadActivity > 0 && (
+                    <span
+                      aria-label={`${unreadActivity} aktivitas baru`}
+                      className="inline-flex items-center justify-center align-middle min-w-5 h-5 px-1 ml-1.5 rounded-full bg-[#FF5C97] text-white font-pixel text-[8px] leading-none border-2 border-[#4A3B47]"
+                    >
+                      {unreadActivity > 99 ? "99+" : unreadActivity}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </nav>
+
+            {progressTab === "ringkasan" && (
+              <>
+                {/* Kita berdua: level kedekatan + hari kebersamaan */}
+                <RelationshipPanel relationship={relationship} />
+                <ProgressTracker daysTogether={daysTogether} />
+
+                {/* Hari ini masing-masing (statistik saja — kirim catatan ada di Catatan) */}
+                <PlayerProgress
+                  playerStats={playerStats}
+                  mood={mood}
+                  sleeping={pet.sleeping}
+                  quotaResetAt={quotaResetAt}
+                />
+              </>
+            )}
+          </>
+        )}
 
         {/* Arsip chat berdua untuk kedua pengguna */}
-        <ChatHistory messages={chatMessages} petId={petId} onChanged={() => void load()} />
+        {activePage === "catatan" && (
+          <section className="pixel-panel p-3 sm:p-5 animate-fade-in-up" aria-label="Catatan berdua">
+            <h2 className="font-pixel text-[10px] sm:text-xs text-[#D94F7C] leading-relaxed mb-1">
+              ✉ CATATAN BERDUA
+            </h2>
+            <p className="font-pixel-body text-lg sm:text-xl leading-tight text-[#8A6F80] mb-3">
+              Tulis catatan buat dia di sini ya — semua catatan cinta kalian tersimpan di bawahnya ♥
+            </p>
+            {partnerStat && partnerWhoNow && (
+              <LoveNoteComposer
+                recipientWho={partnerWhoNow}
+                loveNote={loveNote}
+                onSendNote={sendLoveNote}
+                onSendVoice={sendVoice}
+              />
+            )}
+            <ChatHistory messages={chatMessages} petId={petId} onChanged={() => void load()} />
+          </section>
+        )}
 
+        {activePage === "botol" && (
+          <>
         {/* Botol pesan berjangka (Slow-Burn Time Capsule) */}
         <section className="pixel-card p-4 sm:p-5 animate-fade-in-up" aria-label="Botol pesan berjangka">
           <h3 className="font-pixel text-[10px] sm:text-xs text-[#D94F7C] leading-relaxed mb-1.5">
@@ -1393,7 +2167,15 @@ export default function Dashboard({ petId }: { petId: string }) {
                     />
                   ) : (
                     // eslint-disable-next-line jsx-a11y/media-has-caption
-                    <audio controls preload="metadata" src={openedCapsule.songUrl} className="block w-64 max-w-full mt-1.5" />
+                    <audio
+                      controls
+                      preload="metadata"
+                      src={openedCapsule.songUrl}
+                      className="block w-64 max-w-full mt-1.5"
+                      onPlay={() => notifyExternalAudio(true)}
+                      onPause={() => notifyExternalAudio(false)}
+                      onEnded={() => notifyExternalAudio(false)}
+                    />
                   )}
                 </div>
               )}
@@ -1673,15 +2455,73 @@ export default function Dashboard({ petId }: { petId: string }) {
             Botolnya nunggu di rak ruangan sampai waktunya tiba — nggak ada notifikasi yang mendesak ♥
           </p>
         </section>
+          </>
+        )}
 
-        {/* Progress bersama + achievement + log aktivitas */}
-        <div className="grid lg:grid-cols-2 gap-6 items-stretch">
-          <div className="space-y-5">
-            <ProgressTracker daysTogether={daysTogether} />
-            <AchievementGallery achievements={achievements} />
-          </div>
+        {/* Sub-halaman Pencapaian & Aktivitas — tampil sendiri-sendiri,
+            tidak lagi bersebelahan yang membingungkan. */}
+        {activePage === "progress" && progressTab === "pencapaian" && (
+          <AchievementGallery achievements={achievements} />
+        )}
+        {activePage === "progress" && progressTab === "aktivitas" && (
           <ActivityLogComponent logs={logs} />
-        </div>
+        )}
+
+        {/* Shortcut chat di Panggung: tombol melayang + popup kirim pesan */}
+        {activePage === "panggung" && (
+          <button
+            type="button"
+            onClick={() => setChatPopupOpen(true)}
+            aria-label="Buka chat buat pasangan"
+            className="fixed bottom-5 right-4 z-40 pixel-btn bg-[#FF5C97] text-white font-pixel text-[10px] px-4 py-3 leading-relaxed shadow-[4px_4px_0_#4A3B47]"
+          >
+            💬 CHAT ♥
+          </button>
+        )}
+        {chatPopupOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chat buat pasangan"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2B2118]/60 p-3"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setChatPopupOpen(false);
+            }}
+          >
+            <div className="w-full max-w-lg max-h-[88vh] overflow-y-auto overscroll-contain pixel-panel p-4 sm:p-5 animate-fade-in-up">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h2 className="font-pixel text-[11px] sm:text-xs text-[#D94F7C] leading-relaxed">
+                  💬 CATATAN BUAT DIA
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setChatPopupOpen(false)}
+                  aria-label="Tutup chat"
+                  className="pixel-btn bg-white text-[#D94F7C] font-pixel text-[10px] px-2.5 py-1.5 leading-none flex-none"
+                  style={{ borderColor: "#D94F7C" }}
+                >
+                  ✕ TUTUP
+                </button>
+              </div>
+              {partnerStat && partnerWhoNow ? (
+                <LoveNoteComposer
+                  recipientWho={partnerWhoNow}
+                  loveNote={loveNote}
+                  onSendNote={sendLoveNote}
+                  onSendVoice={sendVoice}
+                />
+              ) : (
+                <p className="font-pixel-body text-lg text-[#8A6F80] leading-tight mb-3">
+                  Belum ada pasangan yang gabung... ajak dia pakai kode undangan ya ♥
+                </p>
+              )}
+              <h3 className="font-pixel text-[10px] text-[#D94F7C] leading-relaxed mb-2 mt-1">
+                ✉ ARSIP CATATAN KALIAN
+              </h3>
+              <ChatHistory messages={chatMessages} petId={petId} onChanged={() => void load()} />
+            </div>
+          </div>
+        )}
 
         {/* Floating celebration */}
         <CelebrationModal achievement={newlyUnlocked} onClose={() => setNewlyUnlocked(null)} />

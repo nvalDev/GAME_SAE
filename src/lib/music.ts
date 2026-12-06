@@ -38,8 +38,20 @@ export function toTrackView(t: TrackRow): MusicTrackView {
 }
 
 export async function listMusicTracks(): Promise<MusicTrackView[]> {
+  // PENTING (performa hosting): pilih kolom ringan saja. Tanpa `select`,
+  // Prisma ikut menarik kolom `data` (BYTEA isi file lagu) untuk setiap
+  // track — di serverless itu berarti megabyte dipindahkan dari DB hanya
+  // untuk dibuang di toTrackView, dan dulu terjadi tiap polling 4 detik.
   const rows = await prisma.musicTrack.findMany({
     orderBy: [{ createdAt: "asc" }, { title: "asc" }],
+    select: {
+      id: true,
+      title: true,
+      artist: true,
+      fileName: true,
+      youtubeId: true,
+      createdAt: true,
+    },
   });
   return rows.map(toTrackView);
 }

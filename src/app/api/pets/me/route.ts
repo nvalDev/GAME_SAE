@@ -11,7 +11,7 @@ export async function GET() {
     }
     const membership = await prisma.petMember.findFirst({
       where: { userId },
-      include: { pet: true, user: true },
+      include: { pet: true },
     });
     if (!membership) {
       return NextResponse.json({ hasPet: false }, { status: 200 });
@@ -19,7 +19,18 @@ export async function GET() {
     const pet = membership.pet;
     const members = await prisma.petMember.findMany({
       where: { petId: pet.id },
-      include: { user: true },
+      // Tanpa user utuh: passwordHash tidak boleh ikut terkirim ke client.
+      select: {
+        id: true,
+        userId: true,
+        catName: true,
+        catPurpose: true,
+        isMeTimeMode: true,
+        meTimeNote: true,
+        joinedAt: true,
+        lastSeenAt: true,
+        user: { select: { id: true, name: true, email: true, image: true } },
+      },
       orderBy: { joinedAt: "asc" },
     });
     const partner = members.find((m) => m.userId !== userId) ?? null;

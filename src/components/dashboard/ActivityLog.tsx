@@ -1,12 +1,34 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatActivity, type ActivityLog } from "./PartnerPanel";
 import { EMOTION_META, isNoteEmotion } from "@/lib/emotions";
+
+/** Waktu relatif ringkas untuk baris log ("baru saja", "5 mnt lalu", ...). */
+function relativeLogTime(iso: string | Date, nowMs: number): string {
+  const diffMs = nowMs - new Date(iso).getTime();
+  if (!Number.isFinite(diffMs) || diffMs < 0) return "baru saja";
+  const sec = Math.floor(diffMs / 1000);
+  if (sec < 45) return "baru saja";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} mnt lalu`;
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return `${hour} jam lalu`;
+  const day = Math.floor(hour / 24);
+  if (day === 1) return "kemarin";
+  return `${day} hari lalu`;
+}
 
 export default function ActivityLog({ logs }: { logs: ActivityLog[] }) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(false);
+  const [nowMs, setNowMs] = useState(Date.now());
+
+  // Waktu relatif tetap segar tanpa menunggu log baru (tiap 30 detik).
+  useEffect(() => {
+    const t = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
 
   // Scroll HANYA di dalam kotak log (tidak pernah menggeser halaman).
   // Pertama kali: langsung ke bawah. Sesudahnya: hanya jika pengguna
@@ -39,21 +61,40 @@ export default function ActivityLog({ logs }: { logs: ActivityLog[] }) {
             Belum ada aktivitas. Yuk elus kucingnya! ♥
           </p>
         )}
-        {logs.map((log) => (
-          <div
-            key={log.id}
-            className="font-pixel-body text-xl leading-tight text-[#8A6F80] bg-[#FFF3EC] border-2 border-[#FFC9DE] shadow-[inset_2px_2px_0_#FFE4EE] px-3 py-1.5 animate-fade-in-up"
-          >
-            <span>
-              {formatActivity(log.action, log.user?.name ?? "Seseorang", "Emeng")}
-              {log.action === "LOVE_NOTE" && isNoteEmotion(log.emotion) && (
-                <span style={{ color: EMOTION_META[log.emotion].color }}>
-                  {" "}· {EMOTION_META[log.emotion].glyph} {EMOTION_META[log.emotion].label}
+        {logs.map((log, idx) => {
+          const createdMs = new Date(log.createdAt).getTime();
+          const isNew =
+            idx === 0 && Number.isFinite(createdMs) && nowMs - createdMs < 2 * 60_000;
+          return (
+            <div
+              key={log.id}
+              className={`flex items-start gap-2 font-pixel-body text-lg leading-tight px-3 py-2 border-2 shadow-[inset_2px_2px_0_rgba(255,255,255,0.6)] animate-fade-in-up ${
+                isNew
+                  ? "bg-[#E2F8EE] border-[#2BB87E] text-[#14532d]"
+                  : "bg-[#FFF3EC] border-[#FFC9DE] text-[#8A6F80]"
+              }`}
+            >
+              <span className="flex-1 min-w-0">
+                {formatActivity(log.action, log.user?.name ?? "Seseorang", "Emeng")}
+                {log.action === "LOVE_NOTE" && isNoteEmotion(log.emotion) && (
+                  <span style={{ color: EMOTION_META[log.emotion].color }}>
+                    {" "}· {EMOTION_META[log.emotion].glyph} {EMOTION_META[log.emotion].label}
+                  </span>
+                )}
+              </span>
+              <span className="flex-none text-right">
+                {isNew && (
+                  <span className="block font-pixel text-[7px] leading-none text-[#2BB87E]">
+                    BARU
+                  </span>
+                )}
+                <span className="block text-sm leading-tight text-[#B08CA0]">
+                  {relativeLogTime(log.createdAt, nowMs)}
                 </span>
-              )}
-            </span>
-          </div>
-        ))}
+              </span>
+            </div>
+          );
+        })}
         <div />
       </div>
     </div>

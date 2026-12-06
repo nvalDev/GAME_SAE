@@ -17,6 +17,15 @@ import {
   safeStopRecorder,
   throwIfMicUnsupported,
 } from "@/lib/recorder";
+import { notifyExternalAudio, notifyMicActive } from "@/lib/sounds";
+
+/** Beri tahu MusicProvider saat pesan suara diputar/dijeda agar musik
+ *  latar lanjut lagi otomatis setelahnya ("musik nyala terus"). */
+const extAudioHandlers = {
+  onPlay: () => notifyExternalAudio(true),
+  onPause: () => notifyExternalAudio(false),
+  onEnded: () => notifyExternalAudio(false),
+};
 
 export interface ChatMessage {
   id: string;
@@ -169,6 +178,7 @@ export default function ChatHistory({
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
       rec.onstop = async () => {
+        notifyMicActive(false);
         if (timerRef.current) {
           window.clearInterval(timerRef.current);
           timerRef.current = null;
@@ -210,6 +220,7 @@ export default function ChatHistory({
       };
       recorderRef.current = rec;
       rec.start(250);
+      notifyMicActive(true);
       setReRecording(true);
       setRecSeconds(0);
       let count = 0;
@@ -256,7 +267,7 @@ export default function ChatHistory({
       {m.audioUrl ? (
         <div>
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-          <audio controls preload="metadata" src={m.audioUrl} className="block w-60 max-w-full mb-2" />
+          <audio controls preload="metadata" src={m.audioUrl} className="block w-60 max-w-full mb-2" {...extAudioHandlers} />
           <input
             value={draftText}
             onChange={(e) => setDraftText(e.target.value)}
@@ -411,7 +422,7 @@ export default function ChatHistory({
                 >
                   {m.audioUrl ? (
                     // eslint-disable-next-line jsx-a11y/media-has-caption
-                    <audio controls preload="metadata" src={m.audioUrl} className="block w-60 max-w-full" />
+                    <audio controls preload="metadata" src={m.audioUrl} className="block w-60 max-w-full" {...extAudioHandlers} />
                   ) : (
                     <p className="font-pixel-body text-lg sm:text-[21px] leading-[1.05] text-[#4A3B47] break-words">
                       {m.text}

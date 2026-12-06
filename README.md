@@ -134,7 +134,24 @@ saja tidak bisa menaikkan level sendirian.
 4. **Couple Sync** — status online pasangan, love-note beremosi
    (senang/sedih/capek/malu) + **pesan suara** (rekam, putar, rekam ulang,
    edit, hapus), arsip chat berdua, live activity log, progress tracker
-   6 tahun, polling API setiap 4 detik.
+   6 tahun, sinkronisasi sesi dua pemain lewat lane `/sync` ringan tiap
+   2 detik (musik bersama, presence/terakhir-online, status decay — muat
+   penuh hanya saat data berubah; jam server dipakai untuk status online
+   di semua device). UI dipisah jadi **5 halaman simpel** via navigasi
+   atas (Panggung / Musik / Catatan / Botol / Progress, aktif disimpan di
+   `?tab=`) — semua fungsi tetap ada, hanya tidak lagi ditumpuk dalam
+   satu scroll panjang. Halaman Progress dipetakan ulang dengan
+   sub-navigasi sendiri (**Ringkasan / Pencapaian / Aktivitas**,
+   disimpan di `?tab=progress&sub=`; tampilan minimalis-interaktif:
+   bar ramping beranimasi, chips aksi hari ini yang bisa diklik untuk
+   detail, chips emosi, kartu pencapaian dengan bar keterbukaan, log
+   dengan waktu relatif & penanda BARU) — pencapaian dan log aktivitas
+   tidak lagi tampil bersebelahan; composer catatan cinta/pesan suara
+   tinggal di halaman Catatan. **Notifikasi aktivitas**: aksi pasangan
+   (rawat, gestur, note, botol) memunculkan toast di halaman mana pun +
+   badge angka di tombol Progress & sub-tombol Aktivitas (bersih
+   otomatis saat sub-halaman Aktivitas dibuka; ketuk toast langsung
+   menuju Aktivitas).
 5. **Me-Time / Cat Box Mode (Safe Space)** — tombol "Lagi Recharge / Me-Time"
    dengan preset ringan ("Lagi butuh waktu sendiri", "Sibuk nugas/kerja",
    "Lagi capek sosial") **dan keterangan bebas "lagi ngapain"** (maks 60
@@ -147,6 +164,14 @@ saja tidak bisa menaikkan level sendirian.
 6. **Parallel Play / Silent Presence** — bila kedua pemain terlihat <10
    menit terakhir, kedua kucing merapat berdampingan di layar yang sama
    dengan indikator lembut *"menemani dari jauh"* — tanpa popup chat.
+   Di foto profil ada indikasi kehadiran yang jelas di kedua foto:
+   **dot hijau berdenyut / abu di pojok foto**, ring hijau (online) / abu
+   (offline) di frame, dan pill status di bawah nama (ONLINE / terakhir
+   aktif …). Banner *"baru saja online"* muncul di atas panggung tepat
+   saat pasangan bertransisi offline → online (deteksi dari heartbeat
+   presence, dengan cooldown 60 detik). Di halaman Panggung ada tombol
+   melayang **💬 CHAT** yang membuka popup berisi composer catatan +
+   pesan suara dan arsip chat, tanpa pindah halaman.
 7. **Micro-Gestures** — 4 gestur tanpa kata ke kucing pasangan: **Titip Snack**,
    **Selimutin**, **Headpat Jarak Jauh**, **Kirim Lagu**. Tercatat di activity
    log dan memicu animasi singkat (treat jatuh, selimut terhampar, hati
@@ -179,6 +204,50 @@ saja tidak bisa menaikkan level sendirian.
     Admin juga bisa membuat **playlist YouTube** (CRUD: buat playlist, tambah/
     keluarkan lagu hasil pencarian, geser urutan, hapus) yang diputar
     berurutan sebagai backsound dari tab Playlist di bar musik.
+    Playlist diputar sebagai **antrean native YouTube** (`loadPlaylist`) —
+    perpindahan antar-lagu terjadi di dalam player tanpa jeda seperti
+    aplikasi YouTube (kecuali mode loop-1/shuffle yang dikontrol manual).
+    Lagu file memakai **dua elemen audio ping-pong**: lagu berikutnya
+    dimuat penuh lebih dulu sehingga pergantian nyaris tanpa jeda.
+    Musik **terus jalan di background** (web ditinggalkan/layar lockscreen,
+    kecuali tab/aplikasi dibunuh browser): player tidak pernah di-pause
+    oleh perpindahan visibilitas, dilengkapi **Media Session API**
+    (metadata + kontrol play/pause/next/prev/seek dari lockscreen/
+    notifikasi, seek bar mengikuti posisi), auto-resume bila browser
+    mem-pause paksa, dan koneksi YouTube dihangatkan dengan preconnect.
+    **Musik nyala terus**: semua bunyi lain di aplikasi (pesan suara
+    yang diputar/direkam, suara kucing, gestur) memberi sinyal ke
+    MusicProvider lewat `lib/sounds.ts` (`playOneShot` /
+    `notifyExternalAudio` / `notifyMicActive`) — musik latar dijeda
+    sesaat oleh browser lalu **dilanjutkan otomatis** begitu bunyi lain
+    selesai atau mikrofon bebas; penjaga `onPause` pada elemen file
+    juga melanjutkan musik bila browser mem-pause-nya tanpa perintah
+    pengguna. Hasilnya kirim/putar pesan suara dan aktivitas lain tidak
+    pernah mematikan musik secara permanen. Kelancaran putar dijaga:
+    loop-1 YouTube memakai antrean mini native satu video (bukan seek
+    manual), seek koreksi drift hanya saat benar-benar playing dengan
+    cooldown + ambang asimetris (>6 dtk tertinggal / >12 dtk di depan)
+    dan stempel basi tidak melompatkan posisi, `playVideo` hanya saat
+    paused, volume player hanya disentuh bila berubah, dan bunyi lain
+    membuat musik **ducking** ke 35% lalu kembali — bukan berhenti.
+    Dua penjaga anti-ngulang tambahan: `applySharedMusicState` menolak
+    state yang stempelnya **lebih tua** dari yang sudah diterapkan
+    (respons telat tidak bisa menarik lagu kembali), dan pembacaan
+    posisi YouTube memverifikasi `video_id` player sama dengan lagu
+    aktif (posisi lagu lama tidak pernah terkirim sebagai posisi lagu
+    baru saat transisi). Lane sync dipersingkat ke 1,5 detik dan
+    debounce PATCH musik ke 200ms untuk delay serendah mungkin.
+    Halaman Musik menampilkan **kartu Now Playing** (cover thumbnail
+    YouTube `hqdefault`, judul/artis, progress bar tersegmentasi yang
+    mengikuti posisi lagu) dan **preview isi playlist** — daftar semua
+    lagu dengan cover `mqdefault`, lagu yang sedang diputar ditandai,
+    klik baris untuk lompat langsung (`jumpToPlaylistIndex`, tersinkron
+    ke pasangan seperti next/prev). Denger bareng ala Spotify Jam:
+    device yang baru gabung sesi otomatis mulai dari posisi bersama;
+    bila browser menahan bunyi autoplay (`playbackBlocked` — file
+    ditolak / YouTube mulai muted), UI mengajak **mengetuk layar sekali**
+    untuk membunyikan, dan bila pasangan sedang online ada tombol
+    **♪ DENGER BARENG — PUTAR** di kartu Now Playing.
 11. **Achievement** — milestone (100 hari, 1/3/6 tahun) + secret: Midnight
     Feeder, Synchronized Love, **Parallel Play** (10 sesi), **Quiet Care 180**,
     **Respecting Boundaries** (titip snack/selimut saat pasangan me-time),
@@ -191,6 +260,12 @@ saja tidak bisa menaikkan level sendirian.
     sama-sama aktif + 15% kedekatan rata-rata sebulan + 20% keseimbangan
     volume; kategori Sinkron Penuh/Hangat/Naik-Turun/Berjarak, atau jujur
     "belum cukup data" bila catatan <6 atau hari bersama aktif <3).
+    Halaman admin sendiri dipisah per section seperti dashboard:
+    **Rekap Emosi** (bulan + PDF + ringkasan + evaluasi + chart) ·
+    **Musik** (database lagu & playlist) · **Chat** (transkrip) ·
+    **Lainnya** (reset progres) — via navigasi atas `AdminShell`,
+    tersimpan di `?section=`, semua section tetap terpasang agar state
+    form tidak hilang saat berpindah.
 
 ## Sound Effect (dari `assets/`)
 

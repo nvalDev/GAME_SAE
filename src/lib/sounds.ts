@@ -12,15 +12,59 @@ const SOUND_FILES: Record<CatSound, string> = {
   malu: "/assets/mwehehe.mp3",
 };
 
-export function playCatSound(kind: CatSound) {
+/**
+ * Koordinasi antar-audio di seluruh aplikasi ("musik nyala terus"):
+ * di HP hanya boleh satu audio berbunyi — bunyi lain (pesan suara,
+ * suara kucing) bisa mem-pause musik latar. Semua bunyi aplikasi
+ * melewati sini dan memberi sinyal mulai/selesai ke MusicProvider,
+ * yang kemudian melanjutkan musiknya lagi otomatis.
+ */
+export function notifyExternalAudio(playing: boolean) {
   try {
-    const audio = new Audio(SOUND_FILES[kind]);
-    audio.volume = 0.55;
-    const p = audio.play();
-    if (p) p.catch(() => undefined);
+    window.dispatchEvent(
+      new CustomEvent("emeng-ext-audio", { detail: { playing } })
+    );
   } catch {
-    // audio tidak tersedia - abaikan
+    // abaikan (SSR / browser tanpa window)
   }
+}
+
+/** Sinyal mikrofon sedang dipakai untuk merekam pesan suara. */
+export function notifyMicActive(active: boolean) {
+  try {
+    window.dispatchEvent(new CustomEvent("emeng-mic", { detail: { active } }));
+  } catch {
+    // abaikan
+  }
+}
+
+/** Putar bunyi sesaat (suara kucing, gestur, dsb) dengan koordinasi:
+ *  musik latar dijeda sesaat oleh browser, lalu dilanjutkan provider
+ *  begitu bunyi ini selesai. */
+export function playOneShot(src: string, volume = 0.55) {
+  try {
+    const audio = new Audio(src);
+    audio.volume = volume;
+    notifyExternalAudio(true);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      notifyExternalAudio(false);
+    };
+    audio.addEventListener("ended", finish, { once: true });
+    audio.addEventListener("pause", finish, { once: true });
+    const p = audio.play();
+    if (p) p.catch(() => finish());
+    return audio;
+  } catch {
+    notifyExternalAudio(false);
+    return null;
+  }
+}
+
+export function playCatSound(kind: CatSound) {
+  playOneShot(SOUND_FILES[kind]);
 }
 
 export function playCatSoundForAction(action: string) {
@@ -30,6 +74,7 @@ export function playCatSoundForAction(action: string) {
     case "FEED":
       return playCatSound("feed");
     case "SLEEP":
+      return playCatSound("sleep");
     case "WAKE":
       return playCatSound("sleep");
     default:

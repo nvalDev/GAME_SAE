@@ -11,6 +11,7 @@ import {
 } from "@/lib/catSprites";
 import { EMOTION_META, isNoteEmotion, spriteForEmotion } from "@/lib/emotions";
 import { DANIEL_TO_SAE_LINES, SAE_TO_DANIEL_LINES, pickLine } from "@/lib/loveLines";
+import { playOneShot } from "@/lib/sounds";
 
 // Nada bubble: lucu & no-pressure (untuk SAE yang avoidant) — ajakan
 // lembut, tidak menuntut. SAE: malu-malu manis. Daniel: tsundere lembut.
@@ -92,13 +93,25 @@ const STAT_BUBBLE: Record<
 };
 
 function playLocalSound(src: string) {
-  try {
-    const audio = new Audio(src);
-    audio.volume = 0.55;
-    void audio.play().catch(() => undefined);
-  } catch {
-    // abaikan
-  }
+  // Lewat pintu koordinasi yang sama agar musik latar lanjut lagi
+  // otomatis setelah bunyi ini selesai (termasuk pesan suara di bubble).
+  playOneShot(src, 0.55);
+}
+
+/** Waktu relatif ringkas untuk pill status di foto profil ("3 mnt lalu"). */
+function formatLastSeen(iso: string | Date | null | undefined): string {
+  if (!iso) return "belum terlihat";
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diffMs) || diffMs < 0) return "baru saja";
+  const sec = Math.floor(diffMs / 1000);
+  if (sec < 45) return "baru saja";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} mnt lalu`;
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return `${hour} jam lalu`;
+  const day = Math.floor(hour / 24);
+  if (day === 1) return "kemarin";
+  return `${day} hari lalu`;
 }
 
 interface HeartParticle {
@@ -167,6 +180,11 @@ export default function PetStage({
   danielCatPurpose,
   saeOnline,
   danielOnline,
+  partnerWho,
+  partnerOnline,
+  partnerLastSeenAt,
+  selfLastSeenAt,
+  partnerJustOnline,
   parallelPlay,
   meTimeByWho,
   capsules,
@@ -206,6 +224,15 @@ export default function PetStage({
   danielCatPurpose?: string | null;
   saeOnline?: boolean;
   danielOnline?: boolean;
+  /** Identitas pasangan yang sedang login di device lain (+ statusnya
+   *  untuk pill di foto profil & peringatan "baru online" di atas). */
+  partnerWho?: CatWho | null;
+  partnerOnline?: boolean;
+  partnerLastSeenAt?: string | null;
+  /** Terakhir terlihat diri sendiri (untuk pill status foto sendiri). */
+  selfLastSeenAt?: string | null;
+  /** Pasangan baru saja bertransisi offline → online (banner sesaat). */
+  partnerJustOnline?: boolean;
   /** Kedua pemain aktif <10 menit terakhir (silent presence). */
   parallelPlay?: boolean;
   /** Mode me-time per kucing (cat box). */
@@ -596,17 +623,32 @@ export default function PetStage({
   const renderPhotoChip = (who: CatWho, side: "left" | "right") => {
     const name = who === "sae" ? "SAE" : "DANIEL";
     const mine = who === currentWho;
+    // Pill status hanya di foto pasangan: ONLINE sekarang / terakhir aktif.
+    const isPartner = partnerWho ? who === partnerWho : !mine;
+    const online =
+      isPartner && typeof partnerOnline === "boolean"
+        ? partnerOnline
+        : who === "sae"
+          ? saeOnline !== false
+          : danielOnline !== false;
+    const justArrived = isPartner && !!partnerJustOnline && online;
     return (
       <div
         key={`photo-${who}`}
-        className={`absolute top-3 z-[5] w-16 sm:w-28 lg:w-32 ${
+        className={`absolute top-3 z-[5] w-14 sm:w-24 lg:w-28 ${
           side === "left" ? "left-3" : "right-3"
         }`}
       >
         <div
           role={mine ? "button" : undefined}
           tabIndex={mine ? 0 : undefined}
-          title={mine ? `Elus ${name} lewat foto` : `Foto ${name}`}
+          title={
+            mine
+              ? `Elus ${name} lewat foto`
+              : online
+                ? `Foto ${name} — lagi online ♥`
+                : `Foto ${name} — terakhir aktif ${formatLastSeen(partnerLastSeenAt)}`
+          }
           aria-label={mine ? `Elus kucing ${name} lewat foto` : `Foto ${name}`}
           onClick={mine ? () => onCanvasAction("PET") : undefined}
           onKeyDown={
@@ -619,7 +661,13 @@ export default function PetStage({
                 }
               : undefined
           }
-          className={`border-[3px] border-[#4A3B47] bg-white shadow-[4px_4px_0_#4A3B47] ${
+          className={`relative border-[3px] bg-white ${
+            justArrived
+              ? "border-[#FF5C97] shadow-[4px_4px_0_#FF5C97]"
+              : online
+                ? "border-[#2BB87E] shadow-[4px_4px_0_#2BB87E]"
+                : "border-[#4A3B47] shadow-[3px_3px_0_#B8AFA9]"
+          } ${
             mine
               ? "cursor-pointer transition-transform duration-100 hover:-translate-y-1 active:translate-y-0.5"
               : "cursor-default"
@@ -629,8 +677,36 @@ export default function PetStage({
             who={who}
             className="pixel-img block w-full aspect-square object-cover select-none"
           />
+          {/* Dot kehadiran langsung di foto: hijau berdenyut = online */}
+          <span
+            aria-hidden
+            title={online ? "Online" : "Offline"}
+            className={`absolute top-1 right-1 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border-2 border-[#4A3B47] ${
+              online ? "bg-[#2BB87E] animate-pulse" : "bg-[#B8AFA9]"
+            }`}
+          />
           <p className="font-pixel text-center text-[7px] sm:text-[10px] leading-relaxed py-1 sm:py-1.5 text-[#4A3B47]">
             ★ {name} ★
+          </p>
+          <p
+              role="status"
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 border-t-2 border-[#4A3B47] px-1 py-0.5 sm:py-1 font-pixel-body text-[11px] sm:text-sm leading-none ${
+                online ? "bg-[#E2F8EE] text-[#14532d]" : "bg-[#F3EDE8] text-[#8A6F80]"
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`inline-block w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full flex-none ${
+                  online ? "bg-[#2BB87E] animate-pulse" : "bg-[#B8AFA9]"
+                }`}
+              />
+              {online
+                ? justArrived
+                  ? "BARU ONLINE ♥"
+                  : mine
+                    ? "KAMU • ONLINE"
+                    : "ONLINE"
+                : formatLastSeen(mine ? selfLastSeenAt : partnerLastSeenAt)}
           </p>
         </div>
       </div>
@@ -682,7 +758,7 @@ export default function PetStage({
     return (
       <div
         key={who}
-        className={`absolute bottom-[4%] z-20 w-[38%] sm:w-[30%] min-w-[104px] max-w-[300px] ${
+        className={`absolute bottom-[7%] z-20 w-[38%] sm:w-[28%] min-w-[104px] max-w-[300px] transition-transform duration-700 ease-in-out ${
           side === "left" ? "left-[3%] sm:left-[15%]" : "right-[3%] sm:right-[15%]"
         } ${parallelPlay ? (side === "left" ? "sm:translate-x-5" : "sm:-translate-x-5") : ""}`}
       >
@@ -691,7 +767,7 @@ export default function PetStage({
             // Mobile: bubble lebih kecil & digeser ke tengah (menjauhi foto
             // orang tua di pojok) supaya tidak tertutup/terpotong tepi scene.
             className={`absolute bottom-full mb-2 sm:mb-3 z-30 w-[min(168px,46vw)] sm:w-[min(235px,62vw)] ${
-              side === "left" ? "left-[24%] sm:left-0" : "right-[24%] sm:right-0"
+              side === "left" ? "left-[16%] sm:left-[4%]" : "right-[16%] sm:right-[4%]"
             } ${playable ? "cursor-pointer" : ""}`}
             title={playable ? "Putar pesan suara ♪" : undefined}
             onClick={playable ? () => playLocalSound(noteAudioUrl as string) : undefined}
@@ -845,21 +921,21 @@ export default function PetStage({
           onClick={callCat}
           title={mine ? `Panggil ${plateName} ♥` : `Pencet papan nama ${plateName}`}
           aria-label={mine ? `Panggil kucing ${name}` : `Kucing ${name}, milik pasanganmu`}
-          className="font-pixel text-center text-[8px] sm:text-[9px] leading-relaxed bg-white/90 border-2 border-[#4A3B47] shadow-[3px_3px_0_#4A3B47] px-2 py-1.5 mt-1 w-fit max-w-full break-words mx-auto block cursor-pointer active:translate-y-0.5"
+          className="font-pixel text-center text-[8px] sm:text-[9px] leading-relaxed bg-white/90 border-2 border-[#4A3B47] shadow-[3px_3px_0_#4A3B47] px-2 py-1.5 mt-1 w-fit max-w-[190px] sm:max-w-[220px] line-clamp-2 break-words mx-auto block cursor-pointer active:translate-y-0.5"
         >
           {plateName.toUpperCase()} · {CAT_EXPRESSION_LABEL[expr]}
           {mine ? " · PUNYAMU ♥" : ""}
         </button>
         {meTimeByWho?.[who]?.active && (
           <p
-            className="font-pixel-body text-center text-sm leading-tight text-[#8A63EF] bg-[#EDE9FF]/90 border-2 border-[#8A63EF] px-2 py-0.5 mt-1 w-fit max-w-full line-clamp-1 mx-auto"
+            className="font-pixel-body text-center text-sm leading-tight text-[#8A63EF] bg-[#EDE9FF]/90 border-2 border-[#8A63EF] px-2 py-0.5 mt-1 w-fit max-w-[190px] sm:max-w-[220px] line-clamp-1 mx-auto"
             title={meTimeByWho[who]?.note ?? undefined}
           >
             ☾ {meTimeByWho[who]?.note ?? "Lagi me-time"} ♥
           </p>
         )}
         {purpose && (
-          <p className="font-pixel-body text-center text-base leading-none bg-white/80 border-2 border-[#4A3B47] px-2 py-0.5 mt-1 w-fit max-w-full line-clamp-1 sm:line-clamp-2">
+          <p className="font-pixel-body text-center text-base leading-none bg-white/80 border-2 border-[#4A3B47] px-2 py-0.5 mt-1 w-fit max-w-[190px] sm:max-w-[220px] line-clamp-1 mx-auto">
             “{purpose}”
           </p>
         )}
@@ -879,7 +955,7 @@ export default function PetStage({
       </div>
 
       {/* Scene: background padang rumput + foto orang tua + dua anak */}
-      <div className="relative w-full overflow-hidden border-[3px] border-[#4A3B47] shadow-[inset_4px_4px_0_rgba(255,255,255,0.35)] h-[348px] sm:h-[470px] lg:h-[530px]">
+      <div className="relative w-full overflow-hidden border-[3px] border-[#4A3B47] shadow-[inset_4px_4px_0_rgba(255,255,255,0.35)] h-[400px] sm:h-[500px] lg:h-[560px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/assets/background.jpg"
@@ -941,8 +1017,24 @@ export default function PetStage({
         {renderCat("sae", "left")}
         {renderCat("daniel", "right")}
 
+        {/* Peringatan pasangan BARU ONLINE — tepat di atas panggung,
+            di antara kedua foto profil. Menggantikan pill parallel play
+            sesaat, lalu pill itu muncul lagi setelahnya. */}
+        {partnerJustOnline && partnerOnline && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="font-pixel-body absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-[#E2F8EE] border-2 border-[#2BB87E] shadow-[3px_3px_0_#2BB87E] px-2.5 py-1.5 text-sm sm:text-base text-[#14532d] leading-tight text-center pointer-events-none animate-fade-in-up max-w-[78vw]"
+          >
+            ♥{" "}
+            {partnerWho === "sae"
+              ? "SAE baru saja online... ehe, dia datang menemani pelan-pelan aja ♥"
+              : "DANIEL baru saja online... Hmph... dia datang juga. Makasih sih ♥"}
+          </p>
+        )}
+
         {/* Silent presence: keduanya lagi parallel play */}
-        {parallelPlay && (
+        {parallelPlay && !partnerJustOnline && (
           <p
             role="status"
             className="font-pixel-body absolute top-3 left-1/2 -translate-x-1/2 z-10 bg-white/85 border-2 border-[#4A3B47] shadow-[2px_2px_0_#4A3B47] px-2 py-1 text-sm sm:text-base text-[#D94F7C] leading-none whitespace-nowrap pointer-events-none"
@@ -953,7 +1045,7 @@ export default function PetStage({
 
         {/* Rak botol pesan berjangka di depan panggung */}
         {capsules && capsules.length > 0 && (
-          <div className="absolute bottom-[1%] left-1/2 -translate-x-1/2 z-30 w-[54%] max-w-[360px]">
+          <div className="absolute bottom-[3%] left-1/2 -translate-x-1/2 z-30 w-[44%] sm:w-[38%] max-w-[300px]">
             <div className="flex items-end justify-center gap-2 px-2">
               {capsules.slice(0, 5).map((c) => (
                 <button
@@ -1001,7 +1093,7 @@ export default function PetStage({
               className="h-2.5 bg-[#8A5A3B] border-2 border-[#4A3B47] shadow-[2px_2px_0_#4A3B47]"
             />
             {capsules.some((c) => c.locked) && (
-              <p className="font-pixel-body text-center text-sm leading-none text-white mt-1 [text-shadow:1px_1px_0_#4A3B47]">
+              <p className="font-pixel-body text-center text-sm leading-none text-white bg-[#2B2118]/60 border border-[#2B2118]/40 px-2 py-1 mt-1.5 w-fit mx-auto">
                 botol berikutnya: {Math.min(...capsules.filter((c) => c.locked).map((c) => c.daysRemaining))} hari lagi ♥
               </p>
             )}

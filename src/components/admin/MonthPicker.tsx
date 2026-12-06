@@ -13,8 +13,12 @@ export default function MonthPicker({ defaultValue }: { defaultValue: string }) 
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const q = month ? `?month=${month}` : "";
-    router.push(`/admin${q}`);
+    // Pertahankan parameter lain (?section= dari AdminShell) — hanya bulan yang berubah.
+    const params = new URLSearchParams(window.location.search);
+    if (month) params.set("month", month);
+    else params.delete("month");
+    const q = params.toString();
+    router.push(`/admin${q ? `?${q}` : ""}`);
   };
 
   return (
