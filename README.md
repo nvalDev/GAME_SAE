@@ -320,6 +320,17 @@ npm run start
 > Catatan: jangan menjalankan `next build` dan `next dev` bersamaan —
 > keduanya berbagi folder `.next` dan bisa saling merusak.
 
+### Hybrid Web App (Web + PWA + APK)
+
+Web ini juga berbentuk **hybrid web app** tanpa mengubah cara jalan di
+browser: (1) **PWA** — manifest, service worker, dan ikon sudah terpasang,
+bisa di-*install* dari Chrome Android ke layar utama; (2) **APK/AAB
+Capacitor** — `android/` berisi shell native yang memuat web live yang sama
+(`CAPACITOR_SERVER_URL`), jadi APK debug bisa di-compile dengan
+`npm run cap:apk:debug` setelah web ter-deploy. Langkah lengkap, prasyarat
+(JDK 17+, Android SDK), dan troubleshooting ada di **[MOBILE.md](MOBILE.md)**.
+Pelan-pelan aja ya, nggak usah buru-buru ♥
+
 ### Environment Variables
 
 | Variable | Wajib | Keterangan |

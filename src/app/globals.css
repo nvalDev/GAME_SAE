@@ -9,6 +9,23 @@ body {
   @apply bg-[#FFF3EC] text-[#4A3B47];
 }
 
+/* Safe-area HP ber-notch (PWA standalone / APK Capacitor): di desktop dan
+ * Android tanpa notch semua inset bernilai 0, jadi tidak mengubah tampilan.
+ * `max()` menggabungkan dua sumber inset: `env()` bawaan browser/PWA dan
+ * variabel `--safe-area-inset-*` yang disuntikkan Capacitor SystemBars ke
+ * <html> di dalam APK — mana pun yang berlaku di perangkat itu yang dipakai,
+ * termasuk inset ATAS (status bar/notch) yang dulu belum dipadding. */
+body {
+  padding-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  padding-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  padding-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  /* App-like di HP: hilangkan jeda zoom double-tap & pantulan overscroll.
+   * Elemen kucing sendiri tetap `touch-none` (elus pakai pointer drag). */
+  touch-action: manipulation;
+  overscroll-behavior-y: none;
+}
+
 /* Scrollbar pixel (kotak tegas, tanpa radius) */
 ::-webkit-scrollbar {
   width: 10px;

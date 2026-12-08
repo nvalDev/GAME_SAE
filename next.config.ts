@@ -25,6 +25,26 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        // APK yang bisa diunduh langsung dari halaman masuk. Nama berkas
+        // di URL ini stabil antar update, jadi jangan di-cache lama —
+        // browser/CDN harus selalu mengambil APK terbaru setelah deploy.
+        source: "/downloads/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=0, must-revalidate",
+          },
+          {
+            key: "Content-Disposition",
+            value: 'attachment; filename="Emeng-Couple-Care.apk"',
+          },
+          {
+            key: "Content-Type",
+            value: "application/vnd.android.package-archive",
+          },
+        ],
+      },
     ];
   },
 };

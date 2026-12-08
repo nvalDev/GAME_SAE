@@ -292,6 +292,27 @@ export default function AuthScreen() {
             </p>
           </div>
 
+          {/* Unduh aplikasi Android: APK disajikan langsung dari web ini
+              (/downloads/Emeng-Couple-Care.apk, disalin via npm run apk:public) */}
+          <div className="mt-6 border-2 border-dashed border-[#D94F7C] bg-[#FFF3EC] px-4 py-4 text-center">
+            <p className="font-pixel text-[10px] leading-relaxed text-[#D94F7C]">
+              📱 PUNYA ANDROID? PASANG APP-NYA
+            </p>
+            <p className="font-pixel-body mt-1 text-xl leading-tight text-[#8A6F80]">
+              Unduh aplikasinya (±6 MB), lalu ketuk Install — pelan-pelan aja ya ♥
+            </p>
+            <a
+              href="/downloads/Emeng-Couple-Care.apk"
+              download="Emeng-Couple-Care.apk"
+              className="pixel-btn font-pixel mt-3 inline-block bg-[#FF5C97] px-5 py-3 text-[11px] leading-relaxed text-white sm:text-xs"
+            >
+              ↓ UNDUH APK ANDROID
+            </a>
+            <p className="font-pixel-body mt-2 text-lg leading-tight text-[#B08CA0]">
+              Android 8.0 ke atas • update nanti tinggal timpa, login tetap aman
+            </p>
+          </div>
+
           <p className="font-pixel-body mt-6 text-center text-lg text-[#B08CA0] leading-tight">
             ★ RAWAT BERDUA ★ PELAN-PELAN AJA ★ 6 TAHUN KEBERSAMAAN ★
           </p>
