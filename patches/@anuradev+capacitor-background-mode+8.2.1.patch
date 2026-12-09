@@ -1,0 +1,85 @@
+diff --git a/node_modules/@anuradev/capacitor-background-mode/android/build.gradle b/node_modules/@anuradev/capacitor-background-mode/android/build.gradle
+index fbf44a2..d64fdaa 100644
+--- a/node_modules/@anuradev/capacitor-background-mode/android/build.gradle
++++ b/node_modules/@anuradev/capacitor-background-mode/android/build.gradle
+@@ -30,7 +30,7 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
+-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
++            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+         }
+     }
+     lintOptions {
+diff --git a/node_modules/@anuradev/capacitor-background-mode/android/src/main/AndroidManifest.xml b/node_modules/@anuradev/capacitor-background-mode/android/src/main/AndroidManifest.xml
+index 3788fec..ee5501d 100644
+--- a/node_modules/@anuradev/capacitor-background-mode/android/src/main/AndroidManifest.xml
++++ b/node_modules/@anuradev/capacitor-background-mode/android/src/main/AndroidManifest.xml
+@@ -2,7 +2,7 @@
+
+     <uses-permission android:name="android.permission.WAKE_LOCK" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
++    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+     <application>
+@@ -11,11 +11,7 @@
+             android:name=".BackgroundModeService"
+             android:enabled="true"
+             android:exported="false"
+-            android:foregroundServiceType="specialUse|microphone">
+-            <property
+-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+-                android:value="Needed to keep app alive to be able to receive messages and calls from third party SIP servers for which push notifications aren't available" />
+-        </service>
++            android:foregroundServiceType="mediaPlayback" />
+
+         <receiver
+             android:name=".BackgroundModeCloseReceiver"
+diff --git a/node_modules/@anuradev/capacitor-background-mode/android/src/main/java/ar/com/anura/plugins/backgroundmode/BackgroundMode.java b/node_modules/@anuradev/capacitor-background-mode/android/src/main/java/ar/com/anura/plugins/backgroundmode/BackgroundMode.java
+index b143950..c973adf 100644
+--- a/node_modules/@anuradev/capacitor-background-mode/android/src/main/java/ar/com/anura/plugins/backgroundmode/BackgroundMode.java
++++ b/node_modules/@anuradev/capacitor-background-mode/android/src/main/java/ar/com/anura/plugins/backgroundmode/BackgroundMode.java
+@@ -111,7 +111,7 @@ public class BackgroundMode {
+             backgroundModeEventListener.onBackgroundModeEvent(EVENT_APP_IN_BACKGROUND);
+         }
+
+-        if (!isEnabled() || !isIgnoringBatteryOptimizations()) {
++        if (!isEnabled()) {
+             return;
+         }
+
+diff --git a/node_modules/@anuradev/capacitor-background-mode/android/src/main/java/ar/com/anura/plugins/backgroundmode/BackgroundModeService.java b/node_modules/@anuradev/capacitor-background-mode/android/src/main/java/ar/com/anura/plugins/backgroundmode/BackgroundModeService.java
+index 0cd5446..1c1123e 100644
+--- a/node_modules/@anuradev/capacitor-background-mode/android/src/main/java/ar/com/anura/plugins/backgroundmode/BackgroundModeService.java
++++ b/node_modules/@anuradev/capacitor-background-mode/android/src/main/java/ar/com/anura/plugins/backgroundmode/BackgroundModeService.java
+@@ -1,7 +1,7 @@
+ package ar.com.anura.plugins.backgroundmode;
+
+ import static android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+-import static android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
++import static android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+ import static android.os.PowerManager.PARTIAL_WAKE_LOCK;
+
+ import android.Manifest;
+@@ -86,7 +86,7 @@ public class BackgroundModeService extends Service {
+     static int getServiceTypes(BackgroundModeSettings settings) {
+         int types = 0;
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+-            types |= FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
++            types |= FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+         }
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && settings.isAllowMicrophoneInBackground()) {
+             types |= FOREGROUND_SERVICE_TYPE_MICROPHONE;
+@@ -107,8 +107,8 @@ public class BackgroundModeService extends Service {
+             return "Declare WAKE_LOCK in AndroidManifest.xml";
+         }
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+-            ContextCompat.checkSelfPermission(context, Manifest.permission.FOREGROUND_SERVICE_SPECIAL_USE) != PackageManager.PERMISSION_GRANTED) {
+-            return "Declare FOREGROUND_SERVICE_SPECIAL_USE in AndroidManifest.xml";
++            ContextCompat.checkSelfPermission(context, Manifest.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK) != PackageManager.PERMISSION_GRANTED) {
++            return "Declare FOREGROUND_SERVICE_MEDIA_PLAYBACK in AndroidManifest.xml";
+         }
+         if (settings.isAllowMicrophoneInBackground()) {
+             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {

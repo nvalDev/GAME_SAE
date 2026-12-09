@@ -8,6 +8,35 @@ Satu codebase, tiga bentuk jalan — **web-nya tidak berubah sama sekali**:
 | **PWA terpasang** | Di Chrome Android: menu ⋮ → *Install app* / *Tambahkan ke Layar Utama* | Tanpa compile; ikon + layar penuh dari `manifest.webmanifest` & service worker yang sudah ada |
 | **APK / AAB (Capacitor)** | Shell native Android yang memuat web live yang sama | Dibagikan sebagai berkas `.apk`, dipasang seperti aplikasi biasa |
 
+## Real app di mobile: app + music tetap hidup
+
+Shell-nya bukan `WebView` sekali pukul yang berhenti di background; layout
+app tetap hidup dan `MusicProvider` tidak remount saat pindah halaman.
+Untuk Android, **saat musik `musicOn`, `@anuradev/capacitor-background-mode`**
+menyalakan **foreground service `mediaPlayback` + wake lock** dan meminta
+izin notifikasi yang diperlukan. Notifikasi background ditampilkan supaya
+Android memberi izin process + media playback; ini tidak mematikan musik
+bila izin ditolak, tapi mode background Android perlu izin itu.
+
+- **Keluar app / Back di halaman awal / kembali ke Home:** Back di halaman
+  awal memakai `App.minimizeApp()`, **tidak** `App.exitApp()`. App dikirim ke
+  background, bukan sengaja dimatikan. Musik dibiarkan hidup; tidak ada
+  `pause()` di `pagehide`, `visibilitychange`, `appStateChange`, atau lifecycle.
+- **Balik ke app:** event app-return/focus + `resume` di-dispatch; MusicProvider
+  mencoba `playVideo()` / `audio.play()` ulang bila OS sempat mem-pause;
+  posisi musik disimpan, shared music state di-flush saat pergi + di-refresh
+  saat balik; sync presence/Dashboard di-kick ulang.
+- **Mati sungguhan:** Android tetap bisa kill process saat app di-*Force stop*,
+  dihapus dari Recents, dibersihkan oleh memory pressure, atau permission
+  dicabut; pilihan `allowClose`/Close/Uninstall dapat menghentikan. Karena
+  APK memuat web live, fungsi server tidak bisa jalan kalau internet/server
+  mati. Kalau server sedang tidak dikunjungi, decay permainan tetap
+  dihitung server-side; saat balik, state terbaru diambil lagi.
+- **PWA browser** memakai Media Session + anti-pause yang sudah ada, tapi
+  browser (terutama iOS/Safari, Chrome background policy) mungkin mem-pause
+  saat app benar-benar dihentikan. Mode foreground-service khusus ini
+  **Android APK**, tidak dijanjikan di browser biasa.
+
 ## Kenapa APK-nya memuat web live?
 
 Aplikasi ini **Next.js full-stack**: API route, Prisma/PostgreSQL, NextAuth,
@@ -225,7 +254,7 @@ benar-benar bertanda tangan untuk distribusi.
 
 3. Naikkan `versionCode` (bilangan bulat +1 tiap upload; Play Store
    menolak paket lama/duplikat) & `versionName`, di
-   `android/app/build.gradle`. Versi ini **1.1 / versionCode 2**.
+   `android/app/build.gradle`. Versi ini **1.2 / versionCode 3**.
 4. Build dari root proyek dengan URL produksi aktif (lihat `CAPACITOR_*`
    di atas):
 

@@ -13,17 +13,31 @@ import { isNativeApp } from "@/lib/native";
  *    menjaga agar splash tidak pernah nyangkut di web lama/gagal JS.
  *  - status bar Android memakai warna tema aplikasi (#FF5C97).
  *  - tombol Back Android berperilaku seperti back browser: bila ada
- *    riwayat, kembali; di halaman akar, aplikasi diminimalkan/ditutup
- *    lewat App.exitApp() — bukan halaman blank.
+ *    riwayat, kembali; di halaman akar, aplikasi diminimalkan ke background
+ *    lewat App.minimizeApp() — proses + music tidak sengaja dimatikan.
  *
  * Pasangan web-nya: `PwaRegister` (browser/PWA). Keduanya hidup berdampingan
  * di layout, tidak saling menggantikan.
  */
+function emitAppReturn() {
+  window.dispatchEvent(new Event("pageshow"));
+  window.dispatchEvent(new Event("focus"));
+  document.dispatchEvent(new Event("resume"));
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+function emitAppLeave() {
+  // Flush local/shared state + save music position; ini BUKAN unmount.
+  window.dispatchEvent(new Event("pagehide"));
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
 export default function NativeShell() {
   useEffect(() => {
     if (!isNativeApp()) return;
 
     let removeBackListener: (() => void) | undefined;
+    let removeAppStateListener: (() => void) | undefined;
     let cancelled = false;
 
     void (async () => {
@@ -44,18 +58,26 @@ export default function NativeShell() {
           () => undefined,
         );
 
-        const handle = await App.addListener("backButton", () => {
+        const backHandle = await App.addListener("backButton", () => {
           // Riwayat SPA Next punya entri sendiri: mundurlah dengannya.
           // window.history.length di WebView mencakup entri awal load,
           // jadi > 1 adalah sinyal aman "bisa kembali".
           if (window.history.length > 1) {
             window.history.back();
           } else {
-            void App.exitApp().catch(() => undefined);
+            void App.minimizeApp().catch(() => undefined);
           }
         });
         removeBackListener = () => {
-          void handle.remove().catch(() => undefined);
+          void backHandle.remove().catch(() => undefined);
+        };
+
+        const appStateHandle = await App.addListener("appStateChange", ({ isActive }) => {
+          if (isActive) emitAppReturn();
+          else emitAppLeave();
+        });
+        removeAppStateListener = () => {
+          void appStateHandle.remove().catch(() => undefined);
         };
 
         // Terakhir: tutup splash — artinya web sudah benar-benar tampil.
@@ -68,6 +90,7 @@ export default function NativeShell() {
     return () => {
       cancelled = true;
       removeBackListener?.();
+      removeAppStateListener?.();
     };
   }, []);
 

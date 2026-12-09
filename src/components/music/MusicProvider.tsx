@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
+import { setMusicBackgroundMode } from "@/lib/native";
 import type { MusicSharedStateView, MusicTrackView, PlaylistView } from "@/lib/music";
 
 /** Tipe minimal YouTube IFrame API (kontrol volume, posisi & selesai). */
@@ -616,6 +617,19 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
     musicOnRef.current = musicOn;
     if (!musicOn) setPlaybackBlocked(false);
   }, [musicOn]);
+
+  // Android APK: selama musik aktif, jaga proses + WebView hidup di
+  // background. Browser/PWA no-op. Tidak pernah menghentikan player bila
+  // permission service native ditolak.
+  useEffect(() => {
+    void setMusicBackgroundMode(musicOn);
+  }, [musicOn]);
+
+  useEffect(() => {
+    return () => {
+      void setMusicBackgroundMode(false);
+    };
+  }, []);
   useEffect(() => {
     sourceRef.current = source;
   }, [source]);
