@@ -187,14 +187,67 @@ Android Studio → **Device Manager → Create Virtual Device** → pilih Pixel
 
 ### Rilis (AAB untuk Play Store / APK bertanda tangan)
 
-1. Buat keystore sekali: Android Studio → **Build → Generate Signed App
-   Bundle/APK** → *Create new key store*. Simpan keystore-nya **di luar
-   repo** — `.gitignore` sudah mengabaikan `*.keystore`, `*.jks`, dan
-   `android/keystore.properties`, jangan commit berkas signing apa pun.
-2. Naikkan `versionCode` & `versionName` di `android/app/build.gradle`
-   setiap rilis baru.
-3. Pilih **Android App Bundle (.aab)** untuk Play Store, atau **APK** untuk
-   dibagikan langsung.
+Release minify+ProGuard aktif; konfigurasi ini terverifikasi `BUILD
+SUCCESSFUL`. Keystore kamu sendiri tetap harus dipasang agar artifactnya
+benar-benar bertanda tangan untuk distribusi.
+
+1. Buat keystore **sekali**, simpan di luar repo. Contoh keytool (JDK 17+):
+
+   ```powershell
+   keytool -genkeypair -v `
+     -keystore "$env:USERPROFILE\emeng-release.keystore" `
+     -storetype PKCS12 -alias emeng `
+     -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+   Alternatif Android Studio → **Build → Generate Signed App Bundle/APK** →
+   *Create new key store*. `.gitignore` mengabaikan `*.keystore`, `*.jks`,
+   `android/keystore.properties`, `*.apk`, `*.aab`; jangan commit keystore
+   atau password-nya. Backup keystore + password di tempat aman: Play Store
+   menolak update bila keystore yang dipakai berganti. Untuk Play Store
+   juga aktifkan Play App Signing kalau diminta.
+
+2. Konfigurasikan signing. Buat `android/keystore.properties` (di-ignore):
+
+   ```properties
+   storeFile=C:/Users/kamu/emeng-release.keystore
+   storePassword=...
+   keyAlias=emeng
+   keyPassword=...
+   ```
+
+   (Untuk PKCS12 hasil keytool, `keyPassword` biasanya sama dengan
+   `storePassword`.) Tanpa `keystore.properties`, bisa memakai env
+   `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+   `ANDROID_KEY_PASSWORD`. Tanpa keduanya, Gradle menghasilkan artifact
+   release **unsigned** — build tetap jalan, tapi APK tidak bisa di-install
+   sampai ditandatangani.
+
+3. Naikkan `versionCode` (bilangan bulat +1 tiap upload; Play Store
+   menolak paket lama/duplikat) & `versionName`, di
+   `android/app/build.gradle`. Versi ini **1.1 / versionCode 2**.
+4. Build dari root proyek dengan URL produksi aktif (lihat `CAPACITOR_*`
+   di atas):
+
+   ```bash
+   npm run cap:sync
+   npm run cap:apk:release    # signed APK
+   npm run cap:aab:release    # signed AAB (Play Store)
+   ```
+
+   Hasil APK: `android/app/build/outputs/apk/release/app-release.apk`
+   (tanpa signing: `app-release-unsigned.apk`).
+   Hasil AAB: `android/app/build/outputs/bundle/release/app-release.aab`.
+   Bila `cap sync` sempat dipakai tanpa `CAPACITOR_SERVER_URL`, pastikan
+   `android/app/src/main/assets/capacitor.config.json` menunjuk URL
+   produksi sebelum build rilis.
+
+   Pilih **Android App Bundle (.aab)** untuk Play Store, atau **APK** untuk
+   dibagikan langsung. Untuk menimpa link `↓ UNDUH APK ANDROID` di web
+   dengan APK publik, salin artefak yang diinginkan ke
+   `public/downloads/Emeng-Couple-Care.apk`, commit, lalu deploy — URL
+   unduhannya sama. `npm run apk:public` adalah jalur pendek untuk APK
+   debug.
 
 ## Mode pengembangan (live reload)
 
