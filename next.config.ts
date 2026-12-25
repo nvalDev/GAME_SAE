@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Bisa diarahkan ke folder lain saat verifikasi build agar tidak
+  // bertabrakan dengan `next dev` yang sedang jalan (keduanya memakai .next).
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   async headers() {
     return [
       {
