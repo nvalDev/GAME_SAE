@@ -1,4 +1,4 @@
-export const MAX_MEMBERS_PER_PET = 2;
+export const MAX_MEMBERS_PER_PET = 1;
 export const TOTAL_DAYS_TARGET = 2190; // 6 tahun kebersamaan
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -46,11 +46,11 @@ export const STAGES = [
   },
   {
     key: "STAGE_5",
-    label: "Legendary Soulmate Cat",
-    shortLabel: "Soulmate",
+    label: "Legendary Royal Cat",
+    shortLabel: "Legendaris",
     minDays: 730,
     maxDays: Number.POSITIVE_INFINITY,
-    description: "5 tahun kebersamaan - kucing legendaris jatuh cinta abadi.",
+    description: "5 tahun kebersamaan - kucing legendaris penuh cinta.",
   },
 ] as const;
 
@@ -77,16 +77,15 @@ export type StatusKey = (typeof STATUS_KEYS)[number];
  * kucing yang turun per jam (lapar, sedih, bau, capek) di computeStatus
  * dan strain bila aksi yang sama ditumpuk berlebihan (applyAction).
  * Yang tetap reset per hari (00.00 WIB, zona Asia/Jakarta) hanyalah
- * HITUNGAN hari ini: kontribusi harian, total aksi untuk strain, dan
- * level emosi hari ini — semuanya dihitung dari InteractionLog sejak
- * tengah malam, jadi otomatis mulai dari nol tiap hari baru.
+ * HITUNGAN hari ini: kontribusi harian dan total aksi untuk strain —
+ * semuanya dihitung dari InteractionLog sejak tengah malam, jadi
+ * otomatis mulai dari nol tiap hari baru.
  */
 
 /**
- * Zona NYAMAN per orang per hari (target rutinitas, BUKAN batas keras):
- * sampai jumlah ini aksi masih berefek penuh untuk kucing dan dihitung
- * sebagai kelengkapan kontribusi harian. Melewatinya efek mulai
- * berkurang (diminishing) — lihat computeActionStrain/applyAction.
+ * Zona NYAMAN per hari (target rutinitas, BUKAN batas keras):
+ * sampai jumlah ini aksi masih berefek penuh untuk kucing. Melewatinya
+ * efek mulai berkurang (diminishing) — lihat computeActionStrain/applyAction.
  */
 export const DAILY_COMFORT_LIMITS: Record<PetAction, number> = {
   PET: 4,
@@ -98,11 +97,9 @@ export const DAILY_COMFORT_LIMITS: Record<PetAction, number> = {
 };
 
 /**
- * Total BERDUA (kedua pemain) per hari yang mulai membuat kucing
- * kewalahan — kucing merasakan aksi kedua orang tuanya, jadi yang
- * dihitung di sini totalnya, bukan kuota per orang. Ditambah faktor
- * jeda antar-aksi & stat yang sudah penuh/capek di gameLogic,
- * melewati ambang ini membuat efek berbalik menurunkan stat.
+ * Total per hari yang mulai membuat kucing kewalahan. Ditambah faktor
+ * jeda antar-aksi & stat yang sudah penuh/capek di gameLogic, melewati
+ * ambang ini membuat efek berbalik menurunkan stat.
  */
 export const DAILY_STRAIN_LIMITS: Record<PetAction, number> = {
   PET: 8,
@@ -122,12 +119,12 @@ export const DAILY_LIMIT_ORDER = [
   "WAKE",
 ] as const;
 
-// --- Cozy Parallel Play & Safe Space ---
+// --- Me-Time & Safe Space ---
 
 /** Maksimal keterangan bebas "lagi ngapain" saat me-time (preset atau teks sendiri). */
 export const METIME_NOTE_MAX = 60;
 
-/** Status ringan saat me-time (dipilih pemain, ditampilkan apa adanya ke pasangan). */
+/** Status ringan saat me-time (dipilih sendiri, untuk istirahat tanpa rasa bersalah). */
 export const METIME_NOTES = [
   "Lagi butuh waktu sendiri",
   "Sibuk nugas/kerja",
@@ -135,22 +132,10 @@ export const METIME_NOTES = [
 ] as const;
 export type MeTimeNote = (typeof METIME_NOTES)[number];
 
-/** Micro-gestures non-verbal antar-pasangan (tercatat di activity log). */
-export const MICRO_GESTURES = [
-  "TITIP_SNACK",
-  "SELIMUTIN",
-  "HEADPAT_JARAK_JAUH",
-  "KIRIM_LAGU",
-] as const;
-export type MicroGesture = (typeof MICRO_GESTURES)[number];
-
 /** Durasi kunci botol pesan berjangka (hari). */
 export const CAPSULE_DURATIONS = [7, 30, 365] as const;
 export type CapsuleDuration = (typeof CAPSULE_DURATIONS)[number];
 export const CAPSULE_MAX_LENGTH = 200;
-
-/** Dua pemain dianggap "parallel play" bila terakhir terlihat < 10 menit lalu. */
-export const PARALLEL_WINDOW_MS = 10 * 60 * 1000;
 
 /** Awal hari ini di zona Asia/Jakarta (WIB = UTC+7, tanpa DST). */
 export function getJakartaTodayStart(from: Date = new Date()): Date {

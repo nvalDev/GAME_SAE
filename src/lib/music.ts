@@ -71,61 +71,6 @@ export interface PlaylistView {
   tracks: PlaylistTrackView[];
 }
 
-/** State backsound BERSAMA untuk satu pet (dilihat & diubah kedua pemain). */
-export interface MusicSharedStateView {
-  source: "library" | "youtube" | "playlist";
-  trackId: string | null;
-  youtubeId: string | null;
-  youtubeTitle: string | null;
-  youtubeChannel: string | null;
-  playlistId: string | null;
-  playlistIndex: number;
-  isPlaying: boolean;
-  volume: number;
-  positionSec: number;
-  loopMode: "off" | "all" | "one";
-  shuffle: boolean;
-  updatedAt: string;
-}
-
-type MusicStateRow = {
-  musicSource: string;
-  musicTrackId: string | null;
-  musicYoutubeId: string | null;
-  musicYoutubeTitle: string | null;
-  musicYoutubeChannel: string | null;
-  musicPlaylistId: string | null;
-  musicPlaylistIndex: number;
-  musicIsPlaying: boolean;
-  musicVolume: number;
-  musicPositionSec: number;
-  musicLoopMode: string;
-  musicShuffle: boolean;
-  musicUpdatedAt: Date;
-};
-
-export function toMusicStateView(p: MusicStateRow): MusicSharedStateView {
-  const source =
-    p.musicSource === "youtube" || p.musicSource === "playlist"
-      ? p.musicSource
-      : "library";
-  return {
-    source,
-    trackId: p.musicTrackId,
-    youtubeId: p.musicYoutubeId,
-    youtubeTitle: p.musicYoutubeTitle,
-    youtubeChannel: p.musicYoutubeChannel,
-    playlistId: p.musicPlaylistId,
-    playlistIndex: p.musicPlaylistIndex,
-    isPlaying: p.musicIsPlaying,
-    volume: p.musicVolume,
-    positionSec: p.musicPositionSec,
-    loopMode: p.musicLoopMode === "off" || p.musicLoopMode === "one" ? p.musicLoopMode : "all",
-    shuffle: p.musicShuffle,
-    updatedAt: p.musicUpdatedAt.toISOString(),
-  };
-}
-
 export async function listPlaylists(): Promise<PlaylistView[]> {
   const rows = await prisma.musicPlaylist.findMany({
     include: { tracks: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } },

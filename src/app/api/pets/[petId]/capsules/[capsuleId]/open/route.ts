@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { unlockAchievements } from "@/lib/unlockAchievement";
 
 /**
- * Buka satu botol pesan yang sudah waktunya.
+ * Buka satu botol pesan milik sendiri yang sudah waktunya.
  * - Belum unlockAt: 409, isi tetap rahasia.
- * - Sudah waktunya: isi dikembalikan; pertama kali dibuka oleh
- *   BUKAN penulisnya, openedAt dicatat (untuk achievement Unspoken Trust).
+ * - Sudah waktunya: isi dikembalikan; pertama kali dibuka, openedAt dicatat.
  */
 export async function POST(
   _req: Request,
@@ -23,7 +21,7 @@ export async function POST(
 
     const membership = await prisma.petMember.findFirst({
       where: { petId, userId },
-      include: { pet: true },
+      select: { id: true },
     });
     if (!membership) {
       return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
@@ -33,7 +31,7 @@ export async function POST(
       where: { id: capsuleId },
       include: { author: { select: { name: true, email: true } } },
     });
-    if (!capsule || capsule.petId !== petId) {
+    if (!capsule || capsule.petId !== petId || capsule.authorId !== userId) {
       return NextResponse.json({ error: "Botol pesan tidak ditemukan." }, { status: 404 });
     }
 
@@ -47,29 +45,13 @@ export async function POST(
     }
 
     let openedAt = capsule.openedAt;
-    if (!openedAt && capsule.authorId !== userId) {
+    if (!openedAt) {
       const updated = await prisma.timeCapsule.update({
         where: { id: capsuleId },
         data: { openedAt: now },
       });
       openedAt = updated.openedAt;
     }
-
-    // Hitung botol yang sudah dibuka penerima (bukan penulisnya) -> Unspoken Trust di 3.
-    const openedByRecipient = await prisma.timeCapsule.count({
-      where: {
-        petId,
-        openedAt: { not: null },
-        unlockAt: { lte: now },
-        authorId: { not: userId },
-      },
-    });
-    const newlyUnlocked =
-      capsule.authorId !== userId && openedByRecipient >= 3
-        ? await unlockAchievements(petId, userId, ["UNSPOKEN_TRUST"], membership.pet.adoptedAt, {
-            UNSPOKEN_TRUST: openedByRecipient,
-          })
-        : [];
 
     return NextResponse.json({
       ok: true,
@@ -85,7 +67,7 @@ export async function POST(
         songArtist: capsule.songArtist,
         songUrl: capsule.songUrl,
       },
-      newlyUnlocked,
+      newlyUnlocked: [],
     });
   } catch (e) {
     return NextResponse.json(

@@ -1,17 +1,20 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { evaluateEmotionSync, getEmotionReport, isAdminEmail } from "@/lib/emotionReport";
+import { evaluateSaeMonth, getEmotionReport, isAdminEmail } from "@/lib/emotionReport";
 import { EMOTION_META, NOTE_EMOTIONS } from "@/lib/emotions";
 
 /**
- * Download rekap emosi bulanan sebagai PDF (A4, 2 halaman:
- * chart di halaman 1, evaluasi sinkronisasi + detail harian di halaman 2).
+ * Download rekap emosi bulanan SAE sebagai PDF (A4, 2 halaman:
+ * chart di halaman 1, catatan lembut + detail harian di halaman 2).
  * Digenerate langsung sebagai PDF murni (font bawaan Helvetica),
- * tanpa library tambahan. Akses: hanya Daniel & SAE.
+ * tanpa library tambahan. Akses: khusus admin (SAE).
  */
 
 function esc(text: string): string {
   return text
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
     .replace(/[^\x20-\x7E]/g, "?")
     .replace(/\\/g, "\\\\")
     .replace(/\(/g, "\\(")
@@ -43,30 +46,26 @@ function buildPdf(report: Awaited<ReturnType<typeof getEmotionReport>>): Buffer 
   };
 
   // Kepala laporan
-  text("EMENG COUPLE CARE - EMOTION REPORT", 48, 796, 22, true);
-  text(`Monthly emotion recap - ${report.monthLabel} (month: ${report.monthKey})`, 48, 772, 12);
+  text("EMENG - REKAP EMOSI SAE", 48, 796, 22, true);
+  text(`Rekap emosi bulanan SAE - ${report.monthLabel} (bulan: ${report.monthKey})`, 48, 772, 12);
   line(48, 760, 547, 760, 2);
 
+  const s = report.summary;
+  const dominant = s.dominant ? EMOTION_META[s.dominant].label : "-";
   let y = 736;
-  for (const who of ["daniel", "sae"] as const) {
-    const u = report.perUser[who];
-    const s = u.summary;
-    const dominant = s.dominant ? EMOTION_META[s.dominant].label : "-";
-    text(`${u.name.toUpperCase()} (${u.email})`, 48, y, 14, true);
-    y -= 18;
-    text(
-      `Total notes: ${s.total}   Level: ${s.level}   Avg score: ${fmtScore(s.avgScore)}   Dominant: ${dominant}`,
-      48, y, 11
-    );
-    y -= 16;
-    const countsLine = NOTE_EMOTIONS.map(
-      (e) => `${EMOTION_META[e].label}: ${s.counts[e]}`
-    ).join("   ");
-    text(countsLine, 48, y, 11);
-    y -= 26;
-  }
+  text("SAE (sae@gmail.com)", 48, y, 14, true);
+  y -= 18;
+  text(
+    `Total catatan: ${s.total}   Level: ${s.level}   Rata-rata: ${s.total > 0 ? fmtScore(s.avgScore) : "-"}   Dominan: ${dominant}`,
+    48, y, 11
+  );
+  y -= 16;
+  const countsLine = NOTE_EMOTIONS.map(
+    (e) => `${EMOTION_META[e].label}: ${s.counts[e]}`
+  ).join("   ");
+  text(countsLine, 48, y, 11);
 
-  // Chart harian (skor -2..2)
+  // Chart harian SAE (skor -2..2)
   const chartX = 48;
   const chartW = 499;
   const chartBottom = 430;
@@ -74,8 +73,8 @@ function buildPdf(report: Awaited<ReturnType<typeof getEmotionReport>>): Buffer 
   const chartH = chartTop - chartBottom;
   const yForScore = (v: number) => chartBottom + ((v + 2) / 4) * chartH;
 
-  text("DAILY EMOTION CHART (avg score -2..2)", 48, chartTop + 38, 13, true);
-  text("Pink = SAE    Brown = DANIEL    Middle line = 0 (neutral)", 48, chartTop + 22, 10);
+  text("GRAFIK EMOSI HARIAN SAE (rata-rata -2..2)", 48, chartTop + 38, 13, true);
+  text("Pink = SAE    Garis tengah = 0 (netral)", 48, chartTop + 22, 10);
 
   // grid
   for (const v of [-2, -1, 0, 1, 2]) {
@@ -86,30 +85,22 @@ function buildPdf(report: Awaited<ReturnType<typeof getEmotionReport>>): Buffer 
   line(chartX + chartW, chartBottom, chartX + chartW, chartTop, 1.4);
 
   const slot = chartW / report.daysInMonth;
-  const barW = Math.max(2.5, slot * 0.3);
+  const barW = Math.max(3, slot * 0.42);
   report.daily.forEach((d, i) => {
-    const xBase = chartX + i * slot;
-    const entries: { who: "sae" | "daniel"; color: [number, number, number] }[] = [
-      { who: "sae", color: [1, 0.36, 0.59] },
-      { who: "daniel", color: [0.69, 0.29, 0.24] },
-    ];
-    entries.forEach(({ who, color }, idx) => {
-      const point = d[who];
-      const x = xBase + slot * 0.08 + idx * (barW + slot * 0.06);
-      if (point.avgScore === null) {
-        rect(x, yForScore(0) - 1, barW, 2, 0.85, 0.81, 0.78, false);
-      } else {
-        const yTop = yForScore(point.avgScore);
-        rect(x, chartBottom, barW, Math.max(2, yTop - chartBottom), color[0], color[1], color[2]);
-      }
-    });
+    const x = chartX + i * slot + (slot - barW) / 2;
+    if (d.avgScore === null) {
+      rect(x, yForScore(0) - 1, barW, 2, 0.85, 0.81, 0.78, false);
+    } else {
+      const yTop = yForScore(d.avgScore);
+      rect(x, chartBottom, barW, Math.max(2, yTop - chartBottom), 1, 0.36, 0.59);
+    }
   });
-  text(`Day 1-${report.daysInMonth} (left to right)`, chartX, chartBottom - 16, 9);
+  text(`Hari 1-${report.daysInMonth} (kiri ke kanan)`, chartX, chartBottom - 16, 9);
 
-  text("Evaluasi sinkronisasi emosi & detail harian ada di halaman berikutnya.", 48, 36, 9);
+  text("Catatan lembut & detail harian ada di halaman berikutnya.", 48, 36, 9);
 
-  // ---- Halaman 2: evaluasi sinkronisasi emosi + detail harian ----
-  const ev = evaluateEmotionSync(report);
+  // ---- Halaman 2: catatan lembut + detail harian ----
+  const note = evaluateSaeMonth(report);
   const c2: string[] = [];
   const text2 = (str: string, x: number, y: number, size: number, bold = false) => {
     c2.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${x} ${y} Td (${esc(str)}) Tj ET`);
@@ -130,24 +121,12 @@ function buildPdf(report: Awaited<ReturnType<typeof getEmotionReport>>): Buffer 
     return lines;
   };
 
-  text2(`EVALUASI SINKRONISASI EMOSI - ${report.monthLabel.toUpperCase()}`, 48, 796, 16, true);
+  text2(`CATATAN LEMBUT & DETAIL HARIAN - ${report.monthLabel.toUpperCase()}`, 48, 796, 16, true);
   c2.push("2 w 0.29 0.23 0.28 RG 48 784 m 547 784 l S");
   let y2 = 762;
-  text2(ev.headline, 48, y2, 13, true);
-  y2 -= 20;
-  text2(
-    ev.syncScore === null
-      ? "Skor sinkron: belum dinilai (data terlalu sedikit)"
-      : `Skor sinkron: ${ev.syncScore}/100`,
-    48, y2, 11
-  );
-  y2 -= 16;
-  text2(
-    `Hari sama-sama aktif: ${ev.commonDays}   Seirama: ${ev.alignedDays}   Berlawanan: ${ev.oppositeDays}   Total catatan: ${ev.totalNotes}`,
-    48, y2, 10
-  );
-  y2 -= 26;
-  for (const p of ev.paragraphs) {
+  text2(note.headline, 48, y2, 13, true);
+  y2 -= 22;
+  for (const p of note.paragraphs) {
     for (const ln of wrap2(p, 92)) {
       text2(ln, 48, y2, 10.5);
       y2 -= 14;
@@ -156,20 +135,19 @@ function buildPdf(report: Awaited<ReturnType<typeof getEmotionReport>>): Buffer 
   }
 
   y2 -= 6;
-  text2("DAILY DETAIL", 48, y2, 12, true);
+  text2("DETAIL HARIAN", 48, y2, 12, true);
   y2 -= 18;
   for (const d of report.daily) {
-    const saeTxt = d.sae.avgScore === null ? " - " : fmtScore(d.sae.avgScore);
-    const danTxt = d.daniel.avgScore === null ? " - " : fmtScore(d.daniel.avgScore);
+    const saeTxt = d.avgScore === null ? " - " : fmtScore(d.avgScore);
     text2(
-      `Day ${String(d.day).padStart(2, "0")}:  SAE ${saeTxt} (${d.sae.total})    DANIEL ${danTxt} (${d.daniel.total})`,
+      `Hari ${String(d.day).padStart(2, "0")}:  SAE ${saeTxt} (${d.total} catatan)`,
       48, y2, 9
     );
     y2 -= 11;
     if (y2 < 54) break;
   }
   text2(
-    `Generated ${new Date().toISOString().slice(0, 10)} - scores: Senang +2, Malu +1, Sedih -1, Capek -2`,
+    `Dibuat ${new Date().toISOString().slice(0, 10)} - skor: Senang +2, Malu +1, Sedih -1, Capek -2`,
     48, 36, 8
   );
 

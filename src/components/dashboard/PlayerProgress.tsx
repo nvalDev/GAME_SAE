@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { catWhoFromUser, type CatWho } from "@/lib/catSprites";
-import { EMOTION_META, NOTE_EMOTIONS, emptyEmotionCounts, type NoteEmotion } from "@/lib/emotions";
 import ParentPhoto from "@/components/cats/ParentPhoto";
 import { DAILY_COMFORT_LIMITS, DAILY_STRAIN_LIMITS, type PetAction } from "@/lib/constants";
 import { computeDailyContribution } from "@/lib/gameLogic";
@@ -11,9 +9,9 @@ export interface QuotaEntry {
   action: string;
   /** Pemakaian hari ini — bebas tanpa batas (reset 00.00 WIB). */
   used: number;
-  /** Target rutinitas nyaman per orang (bukan batas keras). */
+  /** Target rutinitas nyaman (bukan batas keras). */
   comfort?: number;
-  /** Total aksi ini oleh kedua pemain hari ini (yang dirasakan kucing). */
+  /** Total aksi ini hari ini (yang dirasakan kucing). */
   totalToday?: number;
 }
 
@@ -34,17 +32,11 @@ export interface PlayerStat {
   counts: Record<string, number>;
   todayCounts: Record<string, number>;
   quota: QuotaEntry[];
-  /** Total hari ini per aksi dari kedua pemain (untuk sensitivitas kucing). */
+  /** Total hari ini per aksi (untuk sensitivitas kucing). */
   todayTotals?: Record<string, number>;
   lastAction: string | null;
   lastInteractionAt: string | null;
-  emotionToday?: {
-    counts: Record<NoteEmotion, number>;
-    total: number;
-    dominant: NoteEmotion | null;
-    level: string;
-    avgScore: number;
-  };
+  emotionToday?: unknown;
 }
 
 const ACTION_LABEL: Record<string, { glyph: string; label: string }> = {
@@ -54,7 +46,7 @@ const ACTION_LABEL: Record<string, { glyph: string; label: string }> = {
   CLEAN: { glyph: "●", label: "MANDI" },
   SLEEP: { glyph: "☾", label: "TIDUR" },
   WAKE: { glyph: "☀", label: "BANGUN" },
-  LOVE_NOTE: { glyph: "♡", label: "NOTE" },
+  LOVE_NOTE: { glyph: "♡", label: "CATATAN" },
 };
 
 function relativeTime(iso: string | null, nowMs: number = Date.now()): string {
@@ -73,23 +65,9 @@ function relativeTime(iso: string | null, nowMs: number = Date.now()): string {
 }
 
 /**
- * Kartu statistik satu pemain — RINGKAS saja (progress = angka & status).
- * Pengiriman catatan cinta + pesan suara pindah ke halaman Catatan
- * (LoveNoteComposer), supaya kartu ini tidak lagi sepanjang novel.
+ * Kartu statistik SAE — RINGKAS saja (progress = angka & status).
  */
-function PlayerCard({
-  stat,
-  catWho,
-  totalAll,
-  mood,
-  sleeping,
-}: {
-  stat: PlayerStat;
-  catWho: CatWho;
-  totalAll: number;
-  mood: string;
-  sleeping: boolean;
-}) {
+function PlayerCard({ stat }: { stat: PlayerStat }) {
   const [nowMs, setNowMs] = useState(Date.now());
   const [selectedAction, setSelectedAction] = useState<string | null>(null);
 
@@ -99,12 +77,9 @@ function PlayerCard({
     return () => clearInterval(t);
   }, []);
 
-  const who: CatWho = catWho;
-  const catDisplayName =
-    stat.catName?.trim() ||
-    (who === "daniel" ? "Kucing Daniel" : who === "sae" ? "Kucing SAE" : stat.email);
+  const whoColor = "#FF5C97";
+  const catDisplayName = stat.catName?.trim() || "Kucing SAE";
   const isOnline = nowMs - new Date(stat.lastSeenAt).getTime() < 45 * 1000;
-  const whoColor = who === "daniel" ? "#B04A3E" : who === "sae" ? "#FF5C97" : "#A183F5";
 
   // Kontribusi HARIAN: kelengkapan rutinitas nyaman hari ini (rata-rata
   // per jenis aksi, dihitung maks sampai batas nyamannya). Satu aksi saja
@@ -113,43 +88,29 @@ function PlayerCard({
     stat.todayCounts ??
       Object.fromEntries(stat.quota.map((q) => [q.action, q.used]))
   );
-  const partnerTotal = Math.max(0, totalAll - stat.totalInteractions);
   const selectedQuota = stat.quota.find((q) => q.action === selectedAction) ?? null;
 
   return (
     <article className="pixel-card p-4 sm:p-5 animate-fade-in-up min-w-0 transition-transform duration-200 hover:-translate-y-0.5">
       <div
         aria-hidden
-        className="-mx-4 sm:-mx-5 -mt-4 sm:-mt-5 mb-3 h-2.5 border-b-2 border-[#4A3B47]"
+        className="-mx-4 sm:-mx-5 -mt-4 sm:-mt-5 mb-3 h-2.5 border-b-2 border-[#33263A]"
         style={{ backgroundColor: whoColor }}
       />
       {/* Header pemain */}
       <div className="flex items-center gap-3 mb-4">
-        {who ? (
-          <ParentPhoto
-            who={who}
-            className="pixel-img w-12 h-12 sm:w-14 sm:h-14 flex-none border-[3px] border-[#4A3B47] shadow-[3px_3px_0_#4A3B47] object-cover bg-[#FFE4EE]"
-          />
-        ) : (
-          <div
-            className="font-pixel bg-[#A183F5] text-white w-12 h-12 sm:w-14 sm:h-14 flex-none border-[3px] border-[#4A3B47] shadow-[3px_3px_0_#4A3B47] flex items-center justify-center text-sm"
-            aria-hidden
-          >
-            ?
-          </div>
-        )}
+        <ParentPhoto
+          who="sae"
+          className="pixel-img w-12 h-12 sm:w-14 sm:h-14 flex-none border-[3px] border-[#33263A] shadow-[3px_3px_0_#33263A] object-cover bg-[#FFE4EE]"
+        />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-2 flex-wrap">
-            <span className="font-pixel-body text-xl sm:text-2xl leading-none text-[#4A3B47] truncate">
+            <span className="font-pixel-body text-xl sm:text-2xl leading-none text-[#33263A] truncate">
               {stat.name ?? stat.email}
             </span>
-            <span
-              className={`font-pixel text-[7px] px-1.5 py-1 border-2 border-[#4A3B47] flex-none inline-flex items-center gap-1 ${
-                stat.isCurrentUser ? "bg-[#FF5C97] text-white" : "bg-[#E2F8EE] text-[#14532d]"
-              }`}
-            >
+            <span className="font-pixel text-[7px] px-1.5 py-1 border-2 border-[#33263A] flex-none inline-flex items-center gap-1 bg-[#FF5C97] text-white">
               <span className={`w-1.5 h-1.5 ${isOnline ? "bg-[#2BB87E] animate-pulse" : "bg-[#B8AFA9]"}`} />
-              {stat.isCurrentUser ? "KAMU" : "PASANGAN"}
+              KAMU
             </span>
           </p>
           <p className="font-pixel-body text-lg leading-none text-[#B08CA0] truncate mt-0.5">
@@ -164,28 +125,22 @@ function PlayerCard({
               {stat.isMeTimeMode
                 ? `☾ me-time${stat.meTimeNote ? `: ${stat.meTimeNote}` : ""} ♥`
                 : stat.lastAction
-                  ? stat.lastAction === "LOVE_NOTE"
-                    ? `ngirim catatan cinta · ${relativeTime(stat.lastInteractionAt, nowMs)}`
-                    : `${ACTION_LABEL[stat.lastAction]?.label ?? stat.lastAction} kucingnya · ${relativeTime(stat.lastInteractionAt, nowMs)}`
+                  ? `${ACTION_LABEL[stat.lastAction]?.label ?? stat.lastAction} kucingnya · ${relativeTime(stat.lastInteractionAt, nowMs)}`
                   : "belum ngapa-ngapain ♥"}
             </span>
           </p>
         </div>
       </div>
 
-      {/* Kontribusi harian: bukan share dari total berdua (yang bikin 1 aksi
-          pertama langsung 100%), tapi kelengkapan rutinitas hari ini. */}
+      {/* Kontribusi harian: kelengkapan rutinitas hari ini. */}
       <div className="mb-1 flex items-baseline justify-between gap-2">
         <span className="font-pixel text-[8px] text-[#8A6F80]">KONTRIBUSI HARI INI</span>
-        <span
-          className="font-pixel text-sm leading-none"
-          style={{ color: whoColor }}
-        >
+        <span className="font-pixel text-sm leading-none" style={{ color: whoColor }}>
           {Math.round(dailyScore * 100)}%
         </span>
       </div>
       <div
-        className="h-3.5 border-2 border-[#4A3B47] bg-[#FFE4EE] mb-1.5 overflow-hidden"
+        className="h-3.5 border-2 border-[#33263A] bg-[#FFE4EE] mb-1.5 overflow-hidden"
         role="progressbar"
         aria-valuenow={Math.round(dailyScore * 100)}
         aria-valuemin={0}
@@ -201,13 +156,13 @@ function PlayerCard({
         />
       </div>
       <p className="font-pixel-body text-base leading-tight text-[#B08CA0] mb-4">
-        Total semua aksi: kamu {stat.totalInteractions}× · pasangan {partnerTotal}×
+        Total semua aksi: {stat.totalInteractions}×
       </p>
 
-      {/* Aktivitas hari ini per aksi + kuota */}
+      {/* Aktivitas hari ini per aksi */}
       <div className="flex items-baseline justify-between gap-2 mb-2">
         <span className="font-pixel text-[8px] text-[#8A6F80]">HARI INI</span>
-        <span className="font-pixel-body text-xl leading-none text-[#4A3B47]">
+        <span className="font-pixel-body text-xl leading-none text-[#33263A]">
           {stat.todayInteractions} aksi
         </span>
       </div>
@@ -228,12 +183,12 @@ function PlayerCard({
               title={`${meta.label}: ${q.used}× hari ini (target nyaman ${comfort}×)`}
               className={`border-2 px-1.5 py-1.5 text-center transition-all duration-150 active:translate-y-0.5 ${
                 selected
-                  ? "bg-[#FF5C97] text-white border-[#4A3B47] shadow-[2px_2px_0_#4A3B47]"
+                  ? "bg-[#FF5C97] text-white border-[#33263A] shadow-[2px_2px_0_#33263A]"
                   : over
                     ? "bg-[#FFF3D6] border-[#F59E0B] text-[#92400E]"
                     : reached
                       ? "bg-[#FFF0F6] border-[#FF5C97] text-[#9B1C31]"
-                      : "bg-white border-[#FFC9DE] text-[#4A3B47]"
+                      : "bg-white border-[#FFC9DE] text-[#33263A]"
               }`}
             >
               <span className="block font-pixel-body text-sm leading-none truncate">
@@ -257,12 +212,12 @@ function PlayerCard({
                 strain !== undefined && total >= strain
                   ? " · kucingnya lagi pengen jeda dulu ya"
                   : "";
-              return `${ACTION_LABEL[q.action]?.label ?? q.action}: ${q.used}× hari ini (target nyaman ${comfort}×) · total berdua ${total}×${strainNote}`;
+              return `${ACTION_LABEL[q.action]?.label ?? q.action}: ${q.used}× hari ini (target nyaman ${comfort}×)${strainNote}`;
             })()
           : "Ketuk salah satu aksi buat lihat detailnya ♥"}
       </p>
 
-      {/* Peringatan sensitivitas: total berdua hari ini sudah melewati batas nyaman kucing */}
+      {/* Peringatan sensitivitas: total aksi hari ini sudah melewati batas nyaman kucing */}
       {(() => {
         const sensitive = stat.quota.filter((q) => {
           const total = q.totalToday ?? stat.todayTotals?.[q.action] ?? q.used;
@@ -279,7 +234,7 @@ function PlayerCard({
             {sensitive
               .map(
                 (q) =>
-                  `${ACTION_LABEL[q.action]?.label ?? q.action} (total berdua ${q.totalToday ?? stat.todayTotals?.[q.action] ?? q.used}×)`
+                  `${ACTION_LABEL[q.action]?.label ?? q.action} (${q.totalToday ?? stat.todayTotals?.[q.action] ?? q.used}×)`
               )
               .join(", ")}
             {" "}— pelan-pelan aja ya ♥
@@ -287,55 +242,9 @@ function PlayerCard({
         );
       })()}
 
-      {/* Level emosi hari ini */}
-      <div className="mb-4">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="font-pixel text-[8px] text-[#8A6F80]">EMOSI HARI INI</span>
-          <span className="font-pixel-body text-lg leading-none text-[#4A3B47]">
-            Level: {stat.emotionToday?.level ?? "BELUM ADA"}
-          </span>
-        </div>
-        {(stat.emotionToday?.total ?? 0) > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-            {NOTE_EMOTIONS.map((e) => {
-              const meta = EMOTION_META[e];
-              const count = stat.emotionToday?.counts?.[e] ?? emptyEmotionCounts()[e];
-              const isDominant = stat.emotionToday?.dominant === e;
-              return (
-                <span
-                  key={e}
-                  title={`${meta.label}: ${count} catatan hari ini`}
-                  className={`inline-flex items-center gap-1 border-2 px-1.5 py-0.5 font-pixel-body text-base leading-none ${
-                    isDominant ? "shadow-[2px_2px_0_#4A3B47]" : ""
-                  }`}
-                  style={{
-                    borderColor: meta.color,
-                    backgroundColor: `${meta.color}1F`,
-                    color: meta.color,
-                  }}
-                >
-                  {meta.glyph} {count}
-                </span>
-              );
-            })}
-            <span className="font-pixel-body text-base leading-none text-[#8A6F80]">
-              skor {stat.emotionToday && stat.emotionToday.avgScore > 0 ? "+" : ""}
-              {(stat.emotionToday?.avgScore ?? 0).toFixed(1)}
-              {stat.emotionToday?.dominant
-                ? ` · dominan ${EMOTION_META[stat.emotionToday.dominant].glyph} ${EMOTION_META[stat.emotionToday.dominant].label.toLowerCase()}`
-                : ""}
-            </span>
-          </div>
-        ) : (
-          <p className="font-pixel-body text-lg text-[#B08CA0] leading-tight mt-1.5">
-            Belum ada catatan hari ini — kirim pelan-pelan aja kalau sempat ya ♥
-          </p>
-        )}
-      </div>
-
       <p className="font-pixel-body text-base leading-tight text-[#B08CA0] truncate">
         ♥ Terakhir:{" "}
-        <span className="text-[#4A3B47]">
+        <span className="text-[#33263A]">
           {stat.lastAction
             ? `${ACTION_LABEL[stat.lastAction]?.label ?? stat.lastAction} · ${relativeTime(stat.lastInteractionAt, nowMs)}`
             : "belum pernah"}
@@ -347,15 +256,12 @@ function PlayerCard({
         })}
         )
       </p>
-
     </article>
   );
 }
 
 export default function PlayerProgress({
   playerStats,
-  mood,
-  sleeping,
   quotaResetAt,
 }: {
   playerStats: PlayerStat[];
@@ -363,16 +269,15 @@ export default function PlayerProgress({
   sleeping: boolean;
   quotaResetAt?: string | null;
 }) {
-  const totalAll = playerStats.reduce((acc, s) => acc + s.totalInteractions, 0);
   const ordered = [...playerStats].sort((a, b) =>
     a.isCurrentUser === b.isCurrentUser ? 0 : a.isCurrentUser ? -1 : 1
   );
 
   return (
-    <section aria-label="Progress SAE dan Daniel">
+    <section aria-label="Progress SAE">
       <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-end sm:justify-between mb-3 px-1">
         <h3 className="font-pixel text-[11px] sm:text-xs text-[#D94F7C] leading-relaxed">
-          ♥ HARI INI — KAMU &amp; DIA ♥
+          ♥ HARI INI — KAMU ♥
         </h3>
         {quotaResetAt && (
           <span className="font-pixel-body text-lg text-[#B08CA0] leading-none">
@@ -388,22 +293,12 @@ export default function PlayerProgress({
 
       {ordered.length === 0 ? (
         <div className="pixel-card p-5 font-pixel-body text-xl text-[#8A6F80]">
-          Memuat progress kalian... ♥
+          Memuat progress... ♥
         </div>
       ) : (
-        <div className="grid md:grid-cols-2 gap-5 items-start">
+        <div className="max-w-2xl">
           {ordered.map((stat) => (
-            <PlayerCard
-              key={stat.userId}
-              stat={stat}
-              catWho={
-                catWhoFromUser(stat) ??
-                (playerStats[0]?.userId === stat.userId ? "daniel" : "sae")
-              }
-              totalAll={totalAll}
-              mood={mood}
-              sleeping={sleeping}
-            />
+            <PlayerCard key={stat.userId} stat={stat} />
           ))}
         </div>
       )}

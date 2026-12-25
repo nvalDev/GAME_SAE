@@ -11,7 +11,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import { setMusicBackgroundMode } from "@/lib/native";
-import type { MusicSharedStateView, MusicTrackView, PlaylistView } from "@/lib/music";
+import type { MusicTrackView, PlaylistView } from "@/lib/music";
 
 /** Tipe minimal YouTube IFrame API (kontrol volume, posisi & selesai). */
 interface YtPlayerLike {
@@ -96,12 +96,10 @@ interface MusicContextValue {
   jumpToPlaylistIndex: (index: number) => void;
   /** Posisi & durasi lagu sekarang (untuk progress bar; dibaca polling oleh komponen kecil). */
   getPlaybackInfo: () => { position: number; duration: number };
-  /** True bila lagu seharusnya berbunyi (dari pasangan/autoplay) tapi
-   *  browser menahan bunyi sampai ada ketukan — UI mengajak mengetuk
-   *  sekali agar bisa denger bareng (ala join Spotify). */
+  /** True bila lagu seharusnya berbunyi (mis. autoplay) tapi browser
+   *  menahan bunyi sampai ada ketukan — UI mengajak mengetuk sekali
+   *  agar musik mulai berbunyi. */
   playbackBlocked: boolean;
-  /** Terapkan state musik bersama dari server (dipanggil Dashboard saat memuat pet). */
-  applySharedMusicState: (state: MusicSharedStateView & { petId: string }, tracksHint?: MusicTrackView[]) => void;
 }
 
 const MusicContext = createContext<MusicContextValue | null>(null);
@@ -121,11 +119,10 @@ function store(key: string, value: string) {
 }
 
 /**
- * Indeks lagu berikutnya yang DETERMINISTIK dari seed bersama.
- * Kunci sinkronisasi berdua: saat lagu selesai, kedua device sama-sama
- * menjalankan ended-handler — bila shuffle memakai Math.random(),
- * tiap device memilih lagu berbeda dan state berantakan. Dengan seed
- * dari identitas lagu yang selesai, kedua device selalu sepakat.
+ * Indeks lagu berikutnya yang deterministik dari seed untuk mode shuffle.
+ * Saat lagu selesai otomatis, pilihan mengikuti identitas lagu yang selesai
+ * (bukan Math.random()) agar urutan acak konsisten dan tidak memilih lagu
+ * yang sama berturut-turut.
  */
 function deterministicNextIndex(length: number, current: number, seed: string): number {
   if (length <= 1) return current;
@@ -182,7 +179,6 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
   // dari event PLAYING basi tidak menarik lagu kembali ke sebelumnya.
   const lastEndedRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const lastFileEndedRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
-  const lastSeekRef = useRef<{ at: number; target: number }>({ at: 0, target: -1 });
   const lastIndexChangeAtRef = useRef(0);
   // Koordinasi audio lain: bunyi eksternal (pesan suara/suara kucing)
   // atau mikrofon aktif menahan resume musik sampai selesai — lalu
@@ -221,27 +217,10 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
   const advanceLibraryRef = useRef<
     (dir: 1 | -1, opts?: { auto?: boolean }) => void
   >(() => undefined);
-  // Sinkronisasi state bersama (server per-pet): petId aktif, stempel terakhir
-  // yang diterapkan, tanda tangan payload terakhir yang dikirim, dan
-  // keinginan "tetap menyala" untuk resume di gestur pertama.
-  const petIdRef = useRef<string | null>(null);
-  const lastAppliedRef = useRef<string>("");
-  const lastSentSigRef = useRef<string>("");
   const wantOnRef = useRef(false);
   const musicOnRef = useRef(false);
   const sourceRef = useRef<MusicSource>("library");
-  const persistTimerRef = useRef<number | null>(null);
   const listsFetchedAtRef = useRef(0);
-  /** Selisih jam server − jam device (dipelajari dari stempel respons
-   *  PATCH). Dipakai menghitung umur stempel musik agar koreksi drift
-   *  antar-device tidak meleset saat jam HP tidak sinkron. */
-  const serverOffsetRef = useRef(0);
-  const noteServerStamp = useCallback((iso: string) => {
-    const ms = Date.parse(iso);
-    if (!Number.isFinite(ms)) return;
-    const off = ms - Date.now();
-    if (Math.abs(off) < 300_000) serverOffsetRef.current = off;
-  }, []);
 
   const currentTrack =
     tracks.find((t) => t.id === selectedMusicId) ?? tracks[0] ?? null;
@@ -293,7 +272,7 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
       ? `pl:${currentPlaylist.id}:${currentPlaylist.tracks.map((t) => t.youtubeId).join(",")}`
       : "";
 
-  // Cermin item yang sedang diputar (untuk simpan posisi & banding item bersama).
+  // Cermin item yang sedang diputar (untuk simpan posisi & antrean native).
   useEffect(() => {
     if (playlistIndexRef.current !== playlistIndex) {
       playlistIndexRef.current = playlistIndex;
@@ -499,32 +478,6 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
     };
   }, [scheduleMusicResume]);
 
-  const syncPositionToServer = useCallback((pos: number) => {
-    const petId = petIdRef.current;
-    if (!petId || pos <= 0) return;
-    void (async () => {
-      try {
-        const res = await fetch(`/api/pets/${petId}/music-state`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ positionSec: pos }),
-          keepalive: true,
-        });
-        // Tandai stempel ini sebagai milik kita: poll berikutnya tidak
-        // perlu menerapkan ulang state sendiri (anti seek/volume bounce).
-        const data = (await res.json().catch(() => null)) as {
-          musicState?: { updatedAt?: string };
-        } | null;
-        if (data?.musicState?.updatedAt) {
-          lastAppliedRef.current = data.musicState.updatedAt;
-          noteServerStamp(data.musicState.updatedAt);
-        }
-      } catch {
-        // abaikan — posisi berikutnya akan dicoba lagi
-      }
-    })();
-  }, []);
-
   /** Siapkan posisi lanjut dari simpanan untuk item tertentu. */
   const primeRestorePos = useCallback(
     (key: string | null) => {
@@ -538,25 +491,19 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
     [readSavedPos]
   );
 
-  // Simpan posisi berkala (5 detik lokal) + sinkron ke server tiap ~30 detik,
-  // dan sekali lagi saat tab disembunyikan/ditinggalkan.
+  // Simpan posisi berkala ke localStorage tiap 5 detik dan perbarui
+  // kontrol media sistem.
   useEffect(() => {
     if (!musicOn) return;
-    let ticks = 0;
     const t = window.setInterval(() => {
-      const pos = savePosLocal();
+      savePosLocal();
       updateMediaPosition();
-      ticks += 1;
-      // Tiap ~15 detik: koreksi drift pasangan lebih cepat tanggap.
-      if (ticks % 3 === 0) syncPositionToServer(pos);
     }, 5000);
     return () => window.clearInterval(t);
-  }, [musicOn, savePosLocal, syncPositionToServer, updateMediaPosition]);
+  }, [musicOn, savePosLocal, updateMediaPosition]);
 
-  // Simpan posisi ke localStorage saat ditinggalkan. Sinkronisasi penuh
-  // ke server (termasuk volume/track terakhir) ditangani flushPersist di
-  // bawah — supaya tidak ada perubahan terakhir yang hilang saat tab
-  // ditutup cepat.
+  // Simpan posisi ke localStorage saat tab ditinggalkan agar perubahan
+  // terakhir tidak hilang saat tab ditutup cepat.
   useEffect(() => {
     const save = () => {
       savePosLocal();
@@ -577,6 +524,10 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
   // (daftar kosong), jadi setelah masuk harus mengambil ulang — inilah yang
   // membuat musik tidak terlihat "reset" saat pindah ke panggung.
   const fetchLists = useCallback(async () => {
+    // Belum login (halaman masuk): jangan memanggil API yang butuh auth —
+    // menghindari 401 di console & request sia-sia. Setelah masuk ke '/',
+    // pathname berubah dan daftar lagu langsung diambil.
+    if (typeof window !== "undefined" && window.location.pathname === "/auth/signin") return;
     // Dipanggil tiap ganti halaman, tapi jangan menghantam server tiap
     // navigasi: ambil ulang maksimal sekali per 20 detik (cukup cepat
     // menangkap playlist/track baru dari admin).
@@ -603,8 +554,8 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
   }, [pathname, fetchLists]);
 
   // Daftar lagu/playlist juga disegarkan berkala saat tab terlihat:
-  // perubahan admin (tambah lagu, ubah isi playlist) sampai ke kedua
-  // device tanpa perlu pindah halaman — antrean berdua tetap sama.
+  // perubahan admin (tambah lagu, ubah isi playlist) sampai tanpa perlu
+  // pindah halaman.
   useEffect(() => {
     const t = window.setInterval(() => {
       if (document.visibilityState === "visible") void fetchLists();
@@ -867,7 +818,7 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
 
   // Aksi saat video selesai, mengikuti mode loop:
   //  - one: ulang lagu yang sama dari nol
-  //  - off: berhenti (hormati toggle bersama)
+  //  - off: berhenti
   //  - all: lanjut ke lagu berikutnya (acak bila shuffle menyala)
   useEffect(() => {
     onEndedRef.current = () => {
@@ -904,8 +855,8 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
         }
         let next = (playlistIndex + 1) % currentPlaylist.tracks.length;
         if (shuffle) {
-          // DETERMINISTIK: kedua device menghitung lagu yang sama dari
-          // lagu yang baru selesai — tidak ada flap antar-device.
+          // Acak deterministik dari lagu yang baru selesai agar urutan
+          // shuffle konsisten dan tidak memilih lagu yang sama.
           next = deterministicNextIndex(
             currentPlaylist.tracks.length,
             playlistIndex,
@@ -981,19 +932,19 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
             if (e.data === 1) {
               applyYtVolume();
               // Masih muted setelah apply = browser menahan bunyi autoplay
-              // (khas device yang baru join sesi) — UI akan mengajak mengetuk.
+              // (kebijakan autoplay mobile) — UI akan mengajak mengetuk.
               try {
                 setPlaybackBlocked(e.target.isMuted() && musicVolumeRef.current > 0);
               } catch {
                 // abaikan
               }
               // Antrean native berpindah lagu sendiri: selaraskan indeks
-              // bersama (dan nolkan posisi lagu lama) tanpa memuat ulang.
+              // playlist (dan nolkan posisi lagu lama) tanpa memuat ulang.
               if (nativeQueueRef.current && typeof e.target.getPlaylistIndex === "function") {
                 try {
                   const yi = e.target.getPlaylistIndex();
                   // Abaikan PLAYING basi sesaat setelah kita sendiri
-                  // mengganti indeks (klik next/prev/lompat/apply):
+                  // mengganti indeks (klik next/prev/lompat):
                   // event lama bisa menarik lagu kembali = terasa ngulang.
                   const recentChange = Date.now() - lastIndexChangeAtRef.current < 1500;
                   if (yi >= 0 && yi !== playlistIndexRef.current && !recentChange) {
@@ -1009,9 +960,9 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
               }
             }
             // Browser/HP kadang mem-pause paksa di background (tab
-            // tersembunyi, buffer, dsb). Selama pengguna/pasangan tidak
-            // menekan pause (wantOn), coba lanjutkan sendiri — lagu
-            // tidak berhenti dadakan. Dibatasi 3 detik antar percobaan.
+            // tersembunyi, buffer, dsb). Selama pengguna tidak menekan
+            // pause (wantOn), coba lanjutkan sendiri — lagu tidak berhenti
+            // dadakan. Dibatasi 3 detik antar percobaan.
             if (e.data === 2 && wantOnRef.current) {
               const now = Date.now();
               if (now - ytAutoResumeAtRef.current > 3000) {
@@ -1072,10 +1023,10 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ytApiLoaded]);
 
-  // Muat/ganti video atau mulai-hentikan sesuai state bersama.
+  // Muat/ganti video atau mulai-hentikan sesuai state musik.
   // Playlist dimuat sebagai ANTREAN native YouTube (bila mode memungkinkan):
   // perpindahan antar-lagu terjadi di dalam player — tanpa jeda muat
-  // JavaScript, persis seperti aplikasi YouTube. Indeks bersama tetap
+  // JavaScript, persis seperti aplikasi YouTube. Indeks playlist tetap
   // diselaraskan dari event PLAYING (lihat onStateChange di atas).
   useEffect(() => {
     const p = ytPlayerRef.current;
@@ -1133,8 +1084,8 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
         playerIdx = -1;
       }
       if (playerIdx >= 0 && playerIdx !== targetIdx) {
-        // Indeks state berubah (tombol next/prev, pilihan pasangan,
-        // pilih playlist): lompat di dalam antrean yang sama.
+        // Indeks state berubah (tombol next/prev, pilih lagu/playlist):
+        // lompat di dalam antrean yang sama.
         try {
           p.playVideoAt?.(targetIdx);
           const start = Math.floor(ytStartSecRef.current);
@@ -1200,8 +1151,8 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
       // Berpindah DARI antrean native (loop-1/shuffle diaktifkan di
       // tengah lagu): antrean lama harus dibersihkan dengan memuat
       // video tunggal ini dari posisi sekarang — kalau tidak, player
-      // akan lompat ke lagu berikutnya sendiri dan state berdua
-      // berantakan. Muat ulang ini sekali efeknya, lalu terkendali.
+      // akan lompat ke lagu berikutnya sendiri. Muat ulang ini sekali
+      // efeknya, lalu terkendali.
       const wasQueue = ytLoadedForRef.current.startsWith("pl:");
       let already = false;
       let currentPos = 0;
@@ -1365,7 +1316,7 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
     primeRestorePos(`yt:${pl.tracks[prev].youtubeId}`);
   }, [playlists, selectedPlaylistId, playlistIndex, savePosLocal, primeRestorePos]);
 
-  /** Lompat ke lagu playlist tertentu (klik daftar preview) — sinkron ke pasangan seperti next/prev. */
+  /** Lompat ke lagu playlist tertentu (klik daftar preview). */
   const jumpToPlaylistIndex = useCallback(
     (index: number) => {
       const pl = playlists.find((p) => p.id === selectedPlaylistId) ?? playlists[0];
@@ -1431,10 +1382,9 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
       let nextIdx: number;
       if (shuffle && dir === 1 && tracks.length > 1) {
         if (opts?.auto) {
-          // Perpindahan OTOMATIS saat lagu selesai: keputusan harus sama
-          // di kedua device (deterministik dari lagu yang selesai).
-          // Klik next manual tetap acak — satu device yang memutuskan
-          // lalu disinkronkan lewat server.
+          // Perpindahan OTOMATIS saat lagu selesai: pilihan acak
+          // deterministik dari lagu yang selesai agar urutan konsisten.
+          // Klik next manual tetap acak.
           nextIdx = deterministicNextIndex(tracks.length, idx, `${curId ?? idx}:auto`);
         } else {
           do {
@@ -1516,7 +1466,7 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
       const next = !musicOn;
       wantOnRef.current = next;
       if (next) primeRestorePos(`yt:${bgYtVideo.videoId}`);
-      else syncPositionToServer(savePosLocal());
+      else savePosLocal();
       setMusicOn(next);
       persistOn(next);
       store("emeng-music-source", "youtube");
@@ -1528,7 +1478,7 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
       const next = !musicOn;
       wantOnRef.current = next;
       if (next) primeRestorePos(`yt:${playlistTrack.youtubeId}`);
-      else syncPositionToServer(savePosLocal());
+      else savePosLocal();
       setMusicOn(next);
       persistOn(next);
       store("emeng-music-source", "playlist");
@@ -1540,7 +1490,7 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
       const next = !musicOn;
       wantOnRef.current = next;
       if (next) primeRestorePos(`yt:${libYtId}`);
-      else syncPositionToServer(savePosLocal());
+      else savePosLocal();
       setMusicOn(next);
       persistOn(next);
       store("emeng-music-source", "library");
@@ -1550,7 +1500,7 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
     const a = getAudioEl();
     if (!a || !currentTrack) return;
     if (musicOn) {
-      syncPositionToServer(savePosLocal());
+      savePosLocal();
       a.pause();
       wantOnRef.current = false;
       setMusicOn(false);
@@ -1578,7 +1528,7 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
       setMusicOn(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, musicOn, bgYtVideo, playlistTrack, libYtId, currentTrack, musicVolume, savePosLocal, syncPositionToServer, primeRestorePos]);
+  }, [source, musicOn, bgYtVideo, playlistTrack, libYtId, currentTrack, musicVolume, savePosLocal, primeRestorePos]);
 
   // === Media Session: kontrol di lockscreen / notifikasi / widget
   // seperti YouTube asli. Metadata lagu + tombol play-pause-next-prev-
@@ -1608,8 +1558,8 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
       ms.metadata = title
         ? new MediaMetadata({
             title,
-            artist: artist || "Emeng Couple Care",
-            album: "♪ Musik Panggung Berdua",
+            artist: artist || "Emeng",
+            album: "♪ Musik untuk SAE",
             artwork: artId
               ? [{ src: `https://i.ytimg.com/vi/${artId}/hqdefault.jpg`, sizes: "480x360", type: "image/jpeg" }]
               : [{ src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" }],
@@ -1642,8 +1592,6 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
       } catch {
         // abaikan
       }
-      // Geseran dari lockscreen ikut disinkronkan ke pasangan ± detik.
-      syncPositionToServer(Math.floor(t));
       updateMediaPosition();
     };
     // Tombol ±10 detik di lockscreen/notifikasi HP (Android).
@@ -1714,339 +1662,7 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
     getAudioEl,
     getPlaybackInfo,
     updateMediaPosition,
-    syncPositionToServer,
   ]);
-
-  // --- State bersama di server (publik berdua, bukan personal) ---
-  const sharedSignature = (s: {
-    source: MusicSource;
-    trackId: string | null;
-    youtube: YtVideoPick | null;
-    playlistId: string | null;
-    playlistIndex: number;
-    isPlaying: boolean;
-    volume: number;
-    positionSec: number;
-    loopMode: LoopMode;
-    shuffle: boolean;
-  }) => JSON.stringify(s);
-
-  const applySharedMusicState = useCallback(
-    (state: MusicSharedStateView & { petId: string }, tracksHint?: MusicTrackView[]) => {
-      if (!state.updatedAt) return;
-      // Tolak state BASI: respons muat-penuh/sync yang datang terlambat
-      // tidak boleh menimpa state yang lebih baru (itu bikin lagu
-      // balik ke sebelumnya = terasa ngulang/meloncat).
-      {
-        const incomingMs = Date.parse(state.updatedAt);
-        const appliedMs = Date.parse(lastAppliedRef.current);
-        if (
-          Number.isFinite(incomingMs) &&
-          Number.isFinite(appliedMs) &&
-          incomingMs < appliedMs
-        ) {
-          return;
-        }
-      }
-      if (state.updatedAt === lastAppliedRef.current) return;
-      lastAppliedRef.current = state.updatedAt;
-      petIdRef.current = state.petId;
-      if (tracksHint && tracksHint.length > 0) setTracks(tracksHint);
-      const appliedYoutube: YtVideoPick | null =
-        state.source === "youtube" && state.youtubeId
-          ? {
-              videoId: state.youtubeId,
-              title: state.youtubeTitle ?? "",
-              channelTitle: state.youtubeChannel,
-            }
-          : null;
-      lastSentSigRef.current = sharedSignature({
-        source: state.source,
-        trackId: state.source === "library" ? state.trackId : null,
-        youtube: appliedYoutube,
-        playlistId: state.source === "playlist" ? state.playlistId : null,
-        playlistIndex: state.playlistIndex,
-        isPlaying: state.isPlaying,
-        volume: state.volume,
-        positionSec: state.positionSec,
-        loopMode: state.loopMode,
-        shuffle: state.shuffle,
-      });
-      wantOnRef.current = state.isPlaying;
-      const prevVol = musicVolumeRef.current;
-      musicVolumeRef.current = state.volume;
-      // Posisi harapan di receiver: posisi tersimpan + umur stempelnya.
-      // Tanpa kompensasi ini device kedua selalu tertinggal sebesar
-      // keterlambatan poll + waktu muat player selamanya.
-      const stampMs = Date.parse(state.updatedAt);
-      const rawAgeSec =
-        state.isPlaying && Number.isFinite(stampMs)
-          ? Math.max(0, (Date.now() + serverOffsetRef.current - stampMs) / 1000)
-          : 0;
-      // Stempel basi (>20 detik — pengirim sudah tidak sinkron live)
-      // diperlakukan sebagai titik lanjut biasa, bukan live: lompatan
-      // puluhan detik dari kompensasi umur adalah sumber lagu
-      // terasa melompat/mengulang saat join sesi lama.
-      const ageSec = rawAgeSec <= 20 ? rawAgeSec : 0;
-      const expectedSec = Math.floor(state.positionSec + ageSec);
-      // Item yang sama: cukup sinkronkan on/off, volume, dan geser posisi
-      // bila meleset >4 detik — tanpa memuat ulang lagunya.
-      const cur = itemRef.current;
-      const sameItem =
-        cur.source === state.source &&
-        (state.source === "library"
-          ? (state.trackId ?? null) === (cur.trackId ?? null)
-          : state.source === "youtube"
-            ? (state.youtubeId ?? null) === (cur.ytId ?? null)
-            : state.playlistId === (cur.playlistId ?? null) &&
-              state.playlistIndex === cur.playlistIndex);
-      if (sameItem) {
-        posRef.current = expectedSec;
-        setLoopMode(state.loopMode);
-        setShuffle(state.shuffle);
-        setMusicVolume(state.volume);
-        setMusicOn(state.isPlaying);
-        // Volume player hanya disentuh bila benar-benar berubah —
-        // panggilan unMute/setVolume tiap patch posisi bisa terasa putus.
-        if (state.volume !== prevVol) applyYtVolume();
-        // Lagu FILE: elemen <audio> tidak otomatis mengikuti state
-        // isPlaying (beda dengan player YouTube yang digerakkan effect).
-        // Tanpa ini, pause pasangan tidak menghentikan lagu di device
-        // ini — dan play pasangan tidak membunyikannya. Samakan persis.
-        if (cur.isFileTrack) {
-          const el = getAudioEl();
-          if (el) {
-            if (!state.isPlaying) {
-              try {
-                el.pause();
-              } catch {
-                // abaikan
-              }
-            } else if (!micActiveRef.current) {
-              // Mikrofon sedang merekam pesan suara: jangan lawan sesi
-              // audio — sinyal mic-selesai akan melanjutkan musiknya.
-              el.volume = state.volume / 100;
-              void el.play().then(() => setPlaybackBlocked(false)).catch(() => setPlaybackBlocked(true));
-            } else {
-              el.volume = state.volume / 100;
-            }
-          }
-        }
-        if (state.isPlaying && expectedSec > 0) {
-          const localPos = readCurrentPos();
-          if (localPos <= 2) {
-            // Belum benar-benar mulai: jadikan titik mulai muat player —
-            // tapi hanya sekali per jendela singkat, bukan setiap patch
-            // selama buffering (itu yang bikin awal lagu putus-putus).
-            ytStartSecRef.current = expectedSec;
-            if (
-              Date.now() - lastSeekRef.current.at > 3000 ||
-              Math.abs(expectedSec - lastSeekRef.current.target) > 2
-            ) {
-              lastSeekRef.current = { at: Date.now(), target: expectedSec };
-              setYtStartSec(expectedSec);
-            }
-            if (cur.isFileTrack) {
-              restorePosRef.current = expectedSec;
-              const el = getAudioEl();
-              // Sekali prime per jendela singkat — seek berulang di detik
-              // pertama lagu terasa putus-putus.
-              if (
-                el &&
-                el.readyState >= 1 &&
-                Date.now() - lastSeekRef.current.at > 3000
-              ) {
-                lastSeekRef.current = { at: Date.now(), target: expectedSec };
-                try {
-                  el.currentTime = expectedSec;
-                } catch {
-                  // abaikan — onLoadedMetadata akan seek
-                }
-              }
-            }
-          } else {
-            // Seek koreksi SEARAH & anti-thrash: device tertinggal
-            // dikoreksi >4 dtk, device di depan hanya ditarik balik
-            // bila >8 dtk (seek mundur = terasa "ngulang"), cooldown
-            // 10 dtk, dan tidak ke target yang sama berulang kali.
-            const behind = expectedSec - localPos;
-            const nowMs = Date.now();
-            const seekCooldown = nowMs - lastSeekRef.current.at < 10_000;
-            const sameTarget =
-              Math.abs(expectedSec - lastSeekRef.current.target) < 3;
-            if (
-              !seekCooldown &&
-              !sameTarget &&
-              rawAgeSec <= 20 &&
-              (behind > 6 || behind < -12)
-            ) {
-              lastSeekRef.current = { at: nowMs, target: expectedSec };
-              if (cur.ytId) {
-                // Hanya seek saat benar-benar playing — seek di tengah
-                // buffering membuat player restart & terasa putus-putus.
-                if (ytStateRef.current === 1) {
-                  try {
-                    ytPlayerRef.current?.seekTo(expectedSec, true);
-                  } catch {
-                    setYtStartSec(expectedSec);
-                  }
-                }
-              } else if (cur.isFileTrack) {
-                const el = getAudioEl();
-                if (el && !el.paused) {
-                  try {
-                    el.currentTime = expectedSec;
-                  } catch {
-                    // abaikan
-                  }
-                }
-              }
-            }
-          }
-        }
-        return;
-      }
-      // Item baru: mulai dari posisi harapan bersama (sudah termasuk
-      // kompensasi umur stempel di atas).
-      restorePosRef.current = expectedSec;
-      posRef.current = expectedSec;
-      ytStartSecRef.current = expectedSec;
-      setYtStartSec(expectedSec);
-      setSource(state.source);
-      if (state.trackId) setSelectedMusicId(state.trackId);
-      if (appliedYoutube) setBgYtVideo(appliedYoutube);
-      if (state.playlistId) setSelectedPlaylistId(state.playlistId);
-      setPlaylistIndex(state.playlistIndex);
-      setLoopMode(state.loopMode);
-      setShuffle(state.shuffle);
-      setMusicVolume(state.volume);
-      setMusicOn(state.isPlaying);
-      if (state.isPlaying && state.source === "library" && state.trackId) {
-        // Track file: mulai dari elemen audio yang sudah terpasang.
-        const t = tracksHint?.find((x) => x.id === state.trackId);
-        if (t?.source === "file") {
-          void getAudioEl()?.play().then(() => setPlaybackBlocked(false)).catch(() => setPlaybackBlocked(true));
-        }
-      }
-      if (!state.isPlaying) {
-        // Beralih lagu dalam keadaan pause: jangan sampai lagu lama
-        // tetap berbunyi di device ini.
-        pauseAllAudio();
-      }
-    },
-    [readCurrentPos, applyYtVolume, pauseAllAudio]
-  );
-
-  // Kirim perubahan lokal ke server (terdebounce; digabung agar tidak spam).
-  const livePayload = {
-    source,
-    trackId: source === "library" ? (currentTrack?.id ?? null) : null,
-    youtube: source === "youtube" ? bgYtVideo : null,
-    playlistId: source === "playlist" ? (currentPlaylist?.id ?? null) : null,
-    playlistIndex,
-    isPlaying: musicOn,
-    volume: musicVolume,
-    positionSec: posRef.current,
-    loopMode,
-    shuffle,
-  };
-  const liveSig = sharedSignature(livePayload);
-  // Ref ke payload render terbaru — dipakai flush saat tab ditinggalkan,
-  // yang tidak boleh bergantung pada closure render yang sudah lewat.
-  const livePayloadRef = useRef<Parameters<typeof sharedSignature>[0] | null>(null);
-  livePayloadRef.current = livePayload;
-
-  /** Kirim state bersama TERKINI ke server sekarang juga (dengan posisi
-   *  segar). Dipakai debounce biasa maupun flush saat pagehide/hidden,
-   *  agar klik volume/track/putar terakhir tidak hilang hanya karena
-   *  tab ditutup dalam 350 ms debounce. */
-  const flushPersist = useCallback(() => {
-    const petId = petIdRef.current;
-    const cur = livePayloadRef.current;
-    if (!petId || !cur) return;
-    if (persistTimerRef.current) {
-      window.clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = null;
-    }
-    const payload = { ...cur, positionSec: savePosLocal() };
-    const sig = sharedSignature(payload);
-    if (sig === lastSentSigRef.current) return;
-    lastSentSigRef.current = sig;
-    void (async () => {
-      try {
-        const res = await fetch(`/api/pets/${petId}/music-state`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          keepalive: true,
-        });
-        const data = (await res.json().catch(() => null)) as {
-          musicState?: { updatedAt?: string };
-        } | null;
-        if (data?.musicState?.updatedAt) {
-          lastAppliedRef.current = data.musicState.updatedAt;
-          noteServerStamp(data.musicState.updatedAt);
-        }
-      } catch {
-        lastSentSigRef.current = "";
-      }
-    })();
-    // sharedSignature/savePosLocal stabil / murni dari refs
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savePosLocal]);
-
-  useEffect(() => {
-    const petId = petIdRef.current;
-    if (!petId) return;
-    if (liveSig === lastSentSigRef.current) return;
-    if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
-    persistTimerRef.current = window.setTimeout(flushPersist, 200);
-    return () => {
-      if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
-    };
-  }, [liveSig, flushPersist]);
-
-  // Flush penuh saat tab disembunyikan/ditinggalkan: volume, track,
-  // playlist, loop/shuffle, on/off DAN posisi tersimpan otomatis ke
-  // server untuk kedua device — bukan hanya posisi.
-  useEffect(() => {
-    const flush = () => {
-      savePosLocal();
-      flushPersist();
-    };
-    const onVis = () => {
-      if (document.visibilityState === "hidden") flush();
-    };
-    window.addEventListener("pagehide", flush);
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      window.removeEventListener("pagehide", flush);
-      document.removeEventListener("visibilitychange", onVis);
-    };
-  }, [flushPersist, savePosLocal]);
-
-  // Heartbeat presence di SEMUA halaman (provider hidup di layout):
-  // setelah pernah membuka panggung, pemain tetap terlihat online saat
-  // berpindah ke halaman lain, bukan hanya saat Dashboard mem-poll.
-  useEffect(() => {
-    const ping = () => {
-      const petId = petIdRef.current;
-      if (!petId || document.visibilityState !== "visible") return;
-      void fetch(`/api/pets/${petId}/sync`, { method: "POST", keepalive: true }).catch(
-        () => undefined
-      );
-    };
-    ping();
-    const t = window.setInterval(ping, 15000);
-    const onVis = () => {
-      if (document.visibilityState === "visible") ping();
-    };
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      window.clearInterval(t);
-      document.removeEventListener("visibilitychange", onVis);
-    };
-  }, []);
 
   const value: MusicContextValue = {
     tracks,
@@ -2076,7 +1692,6 @@ export default function MusicProvider({ children }: { children: ReactNode }) {
     jumpToPlaylistIndex,
     getPlaybackInfo,
     playbackBlocked,
-    applySharedMusicState,
   };
 
   return (

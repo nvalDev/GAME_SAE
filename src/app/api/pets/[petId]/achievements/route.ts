@@ -24,20 +24,20 @@ export async function GET(
       return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
     }
 
+    // Satu query, diurutkan terbaru: recent = 3 pertama, sisanya untuk views.
     const unlockedRecords: UnlockedAchievementRecord[] = await prisma.petAchievement.findMany({
       where: { petId },
+      orderBy: { unlockedAt: "desc" },
     });
 
     const daysTogether = getDaysTogether(membership.pet);
     const achievements = getAchievementViews(unlockedRecords, daysTogether);
 
-    const recentlyUnlocked = await prisma.petAchievement.findMany({
-      where: { petId },
-      orderBy: { unlockedAt: "desc" },
-      take: 3,
+    return NextResponse.json({
+      achievements,
+      daysTogether,
+      recentlyUnlocked: unlockedRecords.slice(0, 3),
     });
-
-    return NextResponse.json({ achievements, daysTogether, recentlyUnlocked });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Gagal mengambil achievement." },

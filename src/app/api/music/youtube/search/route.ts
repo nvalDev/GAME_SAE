@@ -26,7 +26,7 @@ export async function GET(req: Request) {
       {
         configured: false,
         error:
-          "Pencarian YouTube belum diatur (YOUTUBE_API_KEY kosong). Daniel bisa mengisinya di .env ya ♥",
+          "Pencarian YouTube belum diatur (YOUTUBE_API_KEY kosong). Isi di .env ya ♥",
       },
       { status: 503 }
     );

@@ -7,10 +7,9 @@ import { METIME_NOTES, METIME_NOTE_MAX } from "@/lib/constants";
  * Aktif/nonaktifkan mode Me-Time (Safe Space) milik pemain yang login.
  * Body: { active: boolean, note?: string | null }
  * `note` adalah keterangan bebas "lagi ngapain" (maks 60 karakter) —
- * preset cepat dari METIME_NOTES boleh, teks sendiri juga boleh, supaya
- * kedua pemain bisa saling tahu lagi ngapain aja.
+ * preset cepat dari METIME_NOTES boleh, teks sendiri juga boleh.
  * Saat aktif: decay hunger/happiness/energy kucing di-pause (computeStatus),
- * kucing tampil bersantai di Cat Box, pasangan bisa titip snack/selimut.
+ * kucing tampil bersantai di Cat Box — waktu istirahat tanpa rasa bersalah.
  */
 export async function POST(
   req: Request,

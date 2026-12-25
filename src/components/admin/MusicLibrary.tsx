@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import type { MusicTrackView, PlaylistView } from "@/lib/music";
 
 /**
- * Database lagu backsound panggung (admin Daniel & SAE).
+ * Database lagu backsound panggung (admin SAE).
  * Upload lagu baru, dengarkan pratinjaunya, atau hapus dari database.
  * Menghapus lagu tidak merusak botol pesan yang memakainya — snapshot
  * lagu di kapsul tetap disimpan oleh server.
@@ -325,7 +325,7 @@ export default function MusicLibrary({
           className={`pixel-btn font-pixel-body text-base px-3 py-1.5 leading-none ${
             source === "file" ? "bg-[#FF8F5E] text-white" : "bg-[#FFF3EC] text-[#8A6F80]"
           }`}
-          style={{ borderColor: source === "file" ? "#FF8F5E" : "#4A3B47" }}
+          style={{ borderColor: source === "file" ? "#FF8F5E" : "#33263A" }}
         >
           ♪ File lagu
         </button>
@@ -337,7 +337,7 @@ export default function MusicLibrary({
           className={`pixel-btn font-pixel-body text-base px-3 py-1.5 leading-none ${
             source === "youtube" ? "bg-[#F43F5E] text-white" : "bg-[#FFF3EC] text-[#F43F5E]"
           }`}
-          style={{ borderColor: source === "youtube" ? "#F43F5E" : "#4A3B47" }}
+          style={{ borderColor: source === "youtube" ? "#F43F5E" : "#33263A" }}
         >
           ▶ YouTube Music
         </button>
@@ -450,17 +450,17 @@ export default function MusicLibrary({
                       className={`w-full flex items-center gap-2 text-left border-2 px-2 py-1 ${
                         picked
                           ? "border-[#FF5C97] bg-[#FFF0F6] shadow-[3px_3px_0_#FF5C97]"
-                          : "border-[#4A3B47] bg-[#FFF3EC] shadow-[2px_2px_0_#4A3B47]"
+                          : "border-[#33263A] bg-[#FFF3EC] shadow-[2px_2px_0_#33263A]"
                       }`}
                     >
                       {r.thumbnail ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={r.thumbnail} alt="" className="w-16 h-10 object-cover border border-[#4A3B47] flex-none" />
+                        <img src={r.thumbnail} alt="" className="w-16 h-10 object-cover border border-[#33263A] flex-none" />
                       ) : (
                         <span className="font-pixel text-[#F43F5E] flex-none">▶</span>
                       )}
                       <span className="flex-1 min-w-0">
-                        <span className="font-pixel-body block text-lg leading-tight text-[#4A3B47] truncate">{r.title}</span>
+                        <span className="font-pixel-body block text-lg leading-tight text-[#33263A] truncate">{r.title}</span>
                         <span className="font-pixel-body block text-sm leading-none text-[#8A6F80] truncate">
                           {r.channelTitle ?? "YouTube Music"}
                         </span>
@@ -502,18 +502,18 @@ export default function MusicLibrary({
 
       {tracks.length === 0 ? (
         <p className="font-pixel-body text-xl text-[#B08CA0] leading-tight">
-          Belum ada lagu di database... tambah yang pertama ya, Daniel ♥
+          Belum ada lagu di database... yuk tambah yang pertama ♥
         </p>
       ) : (
         <ul className="space-y-2">
           {tracks.map((t) => (
             <li
               key={t.id}
-              className="flex flex-wrap items-center gap-3 border-2 border-[#4A3B47] bg-[#FFF3EC] shadow-[3px_3px_0_#4A3B47] px-3 py-2"
+              className="flex flex-wrap items-center gap-3 border-2 border-[#33263A] bg-[#FFF3EC] shadow-[3px_3px_0_#33263A] px-3 py-2"
             >
               <span className="font-pixel text-[#FF5C97] text-sm flex-none">♪</span>
               <span className="flex-1 min-w-[160px]">
-                <span className="font-pixel-body block text-xl leading-tight text-[#4A3B47] truncate">
+                <span className="font-pixel-body block text-xl leading-tight text-[#33263A] truncate">
                   {t.title}
                   {t.artist ? <span className="text-[#8A6F80]"> — {t.artist}</span> : null}{" "}
                   <span className={t.source === "youtube" ? "text-[#F43F5E] text-base" : "text-[#B08CA0] text-base"}>
@@ -524,7 +524,7 @@ export default function MusicLibrary({
                   <iframe
                     title={`Pratinjau ${t.title}`}
                     src={`https://www.youtube.com/embed/${t.youtubeId}`}
-                    className="block w-56 max-w-full aspect-video mt-1 border-2 border-[#4A3B47] bg-black"
+                    className="block w-56 max-w-full aspect-video mt-1 border-2 border-[#33263A] bg-black"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
                   />
@@ -649,17 +649,17 @@ export default function MusicLibrary({
                     className={`w-full flex items-center gap-2 text-left border-2 px-2 py-1 ${
                       picked
                         ? "border-[#FF5C97] bg-[#FFF0F6] shadow-[3px_3px_0_#FF5C97]"
-                        : "border-[#4A3B47] bg-[#FFF3EC] shadow-[2px_2px_0_#4A3B47]"
+                        : "border-[#33263A] bg-[#FFF3EC] shadow-[2px_2px_0_#33263A]"
                     }`}
                   >
                     {r.thumbnail ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={r.thumbnail} alt="" className="w-14 h-9 object-cover border border-[#4A3B47] flex-none" />
+                      <img src={r.thumbnail} alt="" className="w-14 h-9 object-cover border border-[#33263A] flex-none" />
                     ) : (
                       <span className="font-pixel text-[#F43F5E] flex-none">▶</span>
                     )}
                     <span className="flex-1 min-w-0">
-                      <span className="font-pixel-body block text-lg leading-tight text-[#4A3B47] truncate">{r.title}</span>
+                      <span className="font-pixel-body block text-lg leading-tight text-[#33263A] truncate">{r.title}</span>
                       <span className="font-pixel-body block text-sm leading-none text-[#8A6F80] truncate">
                         {r.channelTitle ?? "YouTube Music"}
                       </span>
@@ -697,14 +697,14 @@ export default function MusicLibrary({
 
         {playlists.length === 0 ? (
           <p className="font-pixel-body text-xl text-[#B08CA0] leading-tight">
-            Belum ada playlist... buat yang pertama ya, Daniel ♥
+            Belum ada playlist... yuk buat yang pertama ♥
           </p>
         ) : (
           <ul className="space-y-3">
             {playlists.map((p) => (
-              <li key={p.id} className="border-2 border-[#4A3B47] bg-[#FFF3EC] shadow-[3px_3px_0_#4A3B47] px-3 py-2">
+              <li key={p.id} className="border-2 border-[#33263A] bg-[#FFF3EC] shadow-[3px_3px_0_#33263A] px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                  <span className="font-pixel-body text-xl leading-tight text-[#4A3B47] flex-1 min-w-[140px] truncate">
+                  <span className="font-pixel-body text-xl leading-tight text-[#33263A] flex-1 min-w-[140px] truncate">
                     ▶ {p.title}
                     <span className="text-[#8A6F80]"> · {p.tracks.length} lagu</span>
                   </span>
@@ -751,7 +751,7 @@ export default function MusicLibrary({
                       <li key={t.id} className="flex items-center gap-2 border border-[#FFC9DE] bg-white px-2 py-1">
                         <span className="font-pixel text-[8px] text-[#D94F7C] w-6 flex-none">{i + 1}.</span>
                         <span className="flex-1 min-w-0">
-                          <span className="font-pixel-body block text-lg leading-tight text-[#4A3B47] truncate">
+                          <span className="font-pixel-body block text-lg leading-tight text-[#33263A] truncate">
                             {t.title}
                             {t.channelTitle ? <span className="text-[#8A6F80]"> — {t.channelTitle}</span> : null}
                           </span>
@@ -761,7 +761,7 @@ export default function MusicLibrary({
                           disabled={plBusy || i === 0}
                           onClick={() => void movePlaylistTrack(p.id, t.id, "up")}
                           aria-label={`Geser ${t.title} ke atas`}
-                          className="pixel-btn bg-white text-[#4A3B47] font-pixel text-[9px] px-2 py-1 leading-none flex-none disabled:opacity-40"
+                          className="pixel-btn bg-white text-[#33263A] font-pixel text-[9px] px-2 py-1 leading-none flex-none disabled:opacity-40"
                         >
                           ↑
                         </button>
@@ -770,7 +770,7 @@ export default function MusicLibrary({
                           disabled={plBusy || i === p.tracks.length - 1}
                           onClick={() => void movePlaylistTrack(p.id, t.id, "down")}
                           aria-label={`Geser ${t.title} ke bawah`}
-                          className="pixel-btn bg-white text-[#4A3B47] font-pixel text-[9px] px-2 py-1 leading-none flex-none disabled:opacity-40"
+                          className="pixel-btn bg-white text-[#33263A] font-pixel text-[9px] px-2 py-1 leading-none flex-none disabled:opacity-40"
                         >
                           ↓
                         </button>

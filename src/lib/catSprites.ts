@@ -1,11 +1,11 @@
 /**
- * Sprite kucing milik Daniel & SAE dengan berbagai ekspresi.
+ * Sprite kucing SAE dengan berbagai ekspresi.
  *
  * File asli di folder `assets/` proyek:
- *   kucing_daniel(senang|blush|lapar|tidur).png
  *   kucing_sae(senang|blush|lapar|tidur).png
  * sudah dinormalisasi ke `public/assets/cats/{siapa}-{ekspresi}.png`
  * (kanvas 512x512, transparan, URL aman tanpa tanda kurung).
+ * `daniel` dipertahankan di tipe hanya untuk kompatibilitas aset lama.
  */
 
 export type CatWho = "daniel" | "sae";
@@ -32,7 +32,7 @@ export function catPhotoSrc(who: CatWho): string {
 
 /**
  * Tentukan siapa pemilik sprite dari data user (nama/email).
- * Akun seed: Daniel (daniel@gmail.com) & SAE (sae@gmail.com).
+ * Akun aktif: SAE (sae@gmail.com). Legacy daniel tetap dikenali untuk data lama.
  */
 export function catWhoFromUser(
   user: { name?: string | null; email?: string | null } | null | undefined
@@ -53,7 +53,7 @@ export interface CatCondition {
   hunger?: number;
   /** Aksi terakhir yang sedang berlangsung: PET | FEED | PLAY | CLEAN | SLEEP | WAKE */
   action?: string;
-  /** Pemilik sprite sedang offline (dipakai untuk avatar pasangan). */
+  /** Pemilik sprite sedang offline (dipertahankan untuk kompatibilitas). */
   offline?: boolean;
 }
 
@@ -63,12 +63,11 @@ export interface CatCondition {
  * Urutan prioritas:
  * 1. Offline / tidur / aksi SLEEP        -> tidur
  * 2. Baru saja diberi makan / main / bangun -> senang
- * 3. Dielus (PET): versi SAE blush (malu-malu), versi Daniel senang
+ * 3. Dielus (PET): kucing SAE blush (malu-malu)
  * 4. Sehabis dimandikan (CLEAN)           -> blush
  * 5. Lapar (mood hungry / hunger < 25)    -> lapar
  * 6. Sedih / lelah / kotor                -> blush
- *    (sprite "blush" SAE memang malu/sedih; versi Daniel grumpy/marah —
- *     keduanya cocok untuk kondisi tidak nyaman)
+ *    (sprite "blush" SAE memang malu/sedih — cocok untuk kondisi tidak nyaman)
  * 7. Default                              -> senang
  */
 export function expressionForCat(who: CatWho, cond: CatCondition): CatExpression {

@@ -56,7 +56,7 @@ export function setMusicBackgroundMode(active: boolean): Promise<void> {
     }
 
     await BackgroundMode.enable({
-      title: "Emeng Couple Care",
+      title: "Emeng Cat Care",
       text: "Musik panggung lagi diputar",
       subText: "Music player tetap jalan di background",
       hidden: false,

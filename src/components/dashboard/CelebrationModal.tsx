@@ -13,24 +13,21 @@ export default function CelebrationModal({
   if (!achievement) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#4A3B47]/50 px-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#33263A]/50 px-4">
       <div className="pixel-panel p-6 sm:p-8 max-w-md w-full text-center animate-pop-in">
         <div className="font-pixel text-[#D94F7C] text-xs sm:text-sm leading-[1.9] mb-4 celebration-pop">
           {achievement.isSecret ? "★ SECRET ACHIEVEMENT! ★" : "★ ACHIEVEMENT! ★"}
         </div>
 
-        {/* Kedua kucing ikut merayakan */}
-        <div className="flex justify-center gap-4 mb-4">
+        {/* Kucing SAE ikut merayakan */}
+        <div className="flex justify-center mb-4">
           <div className="w-28 flex-none">
-            <CatSprite who="sae" expression="senang" flip />
-          </div>
-          <div className="w-28 flex-none">
-            <CatSprite who="daniel" expression="senang" />
+            <CatSprite who="sae" expression="senang" />
           </div>
         </div>
 
         <div className="text-4xl mb-2">{achievement.icon}</div>
-        <h3 className="font-pixel-body text-3xl leading-none text-[#4A3B47] mb-2">
+        <h3 className="font-pixel-body text-3xl leading-none text-[#33263A] mb-2">
           {achievement.title}
         </h3>
         <p className="font-pixel-body text-xl leading-tight text-[#8A6F80] mb-4">
@@ -47,7 +44,7 @@ export default function CelebrationModal({
           onClick={onClose}
           className="pixel-btn font-pixel w-full bg-[#FF5C97] text-white text-[10px] sm:text-xs py-3.5 leading-relaxed"
         >
-          {achievement.isSecret ? "BUKA KUNCI CINTA ♥" : "SERU! LANJUT MERAWAT ♥"}
+          {achievement.isSecret ? "BUKA KUNCI RAHASIA ♥" : "SERU! LANJUT MERAWAT ♥"}
         </button>
       </div>
     </div>

@@ -1,8 +1,33 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { formatActivity, type ActivityLog } from "./PartnerPanel";
 import { EMOTION_META, isNoteEmotion } from "@/lib/emotions";
+
+export interface ActivityLog {
+  id: string;
+  action: string;
+  emotion?: string | null;
+  message?: string | null;
+  audioUrl?: string | null;
+  createdAt: string | Date;
+  user?: { id: string; name: string | null } | null;
+}
+
+const ACTION_META: Record<string, { glyph: string; text: (actor: string) => string }> = {
+  PET: { glyph: "♥", text: (actor) => `${actor} baru saja mengelus kucingnya ♥` },
+  FEED: { glyph: "◆", text: (actor) => `${actor} baru saja memberi makan kucingnya ♥` },
+  PLAY: { glyph: "★", text: (actor) => `${actor} baru saja bermain bareng kucingnya ♥` },
+  CLEAN: { glyph: "●", text: (actor) => `${actor} baru saja memandikan kucingnya ♥` },
+  SLEEP: { glyph: "☾", text: (actor) => `${actor} baru saja menidurkan kucingnya ♥` },
+  WAKE: { glyph: "☀", text: (actor) => `${actor} baru saja menghangatkan kucingnya ♥` },
+  LOVE_NOTE: { glyph: "♥", text: (actor) => `${actor} menulis catatan kecil` },
+  TIME_CAPSULE: { glyph: "♥", text: (actor) => `${actor} menyimpan botol pesan buat dirinya di masa depan ♥` },
+};
+
+export function formatActivity(action: string, actorName: string | null): string {
+  const meta = ACTION_META[action] ?? ACTION_META.PET;
+  return meta.text(actorName ?? "SAE");
+}
 
 /** Waktu relatif ringkas untuk baris log ("baru saja", "5 mnt lalu", ...). */
 function relativeLogTime(iso: string | Date, nowMs: number): string {
@@ -75,7 +100,7 @@ export default function ActivityLog({ logs }: { logs: ActivityLog[] }) {
               }`}
             >
               <span className="flex-1 min-w-0">
-                {formatActivity(log.action, log.user?.name ?? "Seseorang", "Emeng")}
+                {formatActivity(log.action, log.user?.name ?? "SAE")}
                 {log.action === "LOVE_NOTE" && isNoteEmotion(log.emotion) && (
                   <span style={{ color: EMOTION_META[log.emotion].color }}>
                     {" "}· {EMOTION_META[log.emotion].glyph} {EMOTION_META[log.emotion].label}

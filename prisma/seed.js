@@ -6,12 +6,6 @@ const prisma = new PrismaClient();
 async function main() {
   const passwordHash = await bcrypt.hash("couple123", 10);
 
-  const daniel = await prisma.user.upsert({
-    where: { email: "daniel@gmail.com" },
-    update: { passwordHash, name: "Daniel" },
-    create: { email: "daniel@gmail.com", name: "Daniel", passwordHash },
-  });
-
   const sae = await prisma.user.upsert({
     where: { email: "sae@gmail.com" },
     update: { passwordHash, name: "SAE" },
@@ -28,7 +22,7 @@ async function main() {
       anniversaryStartDate: new Date(Date.now() - 500 * 24 * 60 * 60 * 1000),
       inviteCode: "COUPL1",
       members: {
-        create: [{ userId: daniel.id }, { userId: sae.id }],
+        create: [{ userId: sae.id }],
       },
     },
   });

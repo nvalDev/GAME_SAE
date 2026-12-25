@@ -33,10 +33,10 @@ export default function ChatBubble({
       // di lebar layar kecil dan tidak tertutup foto di pojok scene.
       className={`relative max-w-full border-2 sm:border-[3px] px-2 py-1.5 sm:px-3 sm:py-2 animate-pop-in ${
         meta
-          ? "shadow-[3px_3px_0_#4A3B47] sm:shadow-[4px_4px_0_#4A3B47]"
+          ? "shadow-[3px_3px_0_#33263A] sm:shadow-[4px_4px_0_#33263A]"
           : variant === "note"
             ? "border-[#FF5C97] bg-[#FFF0F6] shadow-[3px_3px_0_#FF5C97] sm:shadow-[4px_4px_0_#FF5C97]"
-            : "border-[#4A3B47] bg-white shadow-[3px_3px_0_#4A3B47] sm:shadow-[4px_4px_0_#4A3B47]"
+            : "border-[#33263A] bg-white shadow-[3px_3px_0_#33263A] sm:shadow-[4px_4px_0_#33263A]"
       }`}
       style={
         meta
@@ -44,7 +44,7 @@ export default function ChatBubble({
           : undefined
       }
     >
-      <p className="font-pixel-body text-[15px] leading-[1.12] sm:text-[19px] sm:leading-[1.05] text-[#4A3B47] break-words [overflow-wrap:anywhere] line-clamp-5 sm:line-clamp-none">
+      <p className="font-pixel-body text-[15px] leading-[1.12] sm:text-[19px] sm:leading-[1.05] text-[#33263A] break-words [overflow-wrap:anywhere] line-clamp-5 sm:line-clamp-none">
         {text}
       </p>
       {onClose && (
@@ -53,7 +53,7 @@ export default function ChatBubble({
           onClick={onClose}
           aria-label="Tutup pesan"
           title="Tutup pesan"
-          className="font-pixel absolute -top-2.5 -right-2.5 w-5 h-5 flex items-center justify-center text-[8px] bg-white border-2 shadow-[2px_2px_0_#4A3B47]"
+          className="font-pixel absolute -top-2.5 -right-2.5 w-5 h-5 flex items-center justify-center text-[8px] bg-white border-2 shadow-[2px_2px_0_#33263A]"
           style={{
             borderColor: meta ? meta.color : "#FF5C97",
             color: meta ? meta.color : "#D94F7C",
@@ -66,7 +66,7 @@ export default function ChatBubble({
       <span
         aria-hidden
         className={`absolute -bottom-[7px] sm:-bottom-[9px] w-3 h-3 sm:w-4 sm:h-4 rotate-45 border-b-2 border-r-2 sm:border-b-[3px] sm:border-r-[3px] ${
-          meta ? "" : variant === "note" ? "bg-[#FFF0F6] border-[#FF5C97]" : "bg-white border-[#4A3B47]"
+          meta ? "" : variant === "note" ? "bg-[#FFF0F6] border-[#FF5C97]" : "bg-white border-[#33263A]"
         } ${align === "left" ? "left-4 sm:left-6" : "right-4 sm:right-6"}`}
         style={
           meta

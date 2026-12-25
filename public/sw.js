@@ -1,4 +1,4 @@
-/* Emeng Couple Care — service worker (network-first untuk aset statis;
+/* Emeng Cat Care — service worker (network-first untuk aset statis;
  * API TIDAK PERNAH di-cache).
  *
  * Versi sebelumnya men-cache SEMUA GET termasuk /api/pets/... — di

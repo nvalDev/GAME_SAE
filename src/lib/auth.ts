@@ -15,6 +15,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const email = ((credentials?.email ?? "") as string).trim().toLowerCase();
         const password = (credentials?.password ?? "") as string;
         if (!email || !password) return null;
+        // Game ini khusus untuk SAE — akun lain tidak bisa masuk.
+        if (email !== "sae@gmail.com") return null;
         let user;
         try {
           user = await prisma.user.findUnique({

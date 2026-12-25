@@ -8,7 +8,7 @@ import {
   checkInteractionSecret,
   checkUnlocks,
   getAchievementViews,
-  type UnlockedAchievementRecord,
+  type AchievementView,
 } from "@/lib/achievements";
 
 export async function POST(
@@ -29,15 +29,19 @@ export async function POST(
       return NextResponse.json({ error: "Action tidak valid." }, { status: 400 });
     }
 
+    // Select eksplisit: JANGAN menarik user utuh (passwordHash).
     const membership = await prisma.petMember.findFirst({
       where: { petId, userId },
-      include: { pet: true, user: true },
+      select: {
+        isMeTimeMode: true,
+        user: { select: { id: true } },
+        pet: true,
+      },
     });
     if (!membership) {
       return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
     }
     const pet = membership.pet;
-
     const now = new Date();
 
     // --- Anti-cheat: batas status tidur dikunci di server ---
@@ -55,36 +59,36 @@ export async function POST(
     }
 
     // --- Tanpa batas aktivitas harian (ala Pou) ---
-    // Tidak ada kuota yang memblokir aksi. Hitungan hari ini tetap diambil
-    // (dari tengah malam WIB) hanya untuk strain/kontribusi harian, yang
-    // otomatis reset tiap hari baru. Yang menahan spam adalah reaksi
-    // kucingnya sendiri (strain di gameLogic), bukan penolakan server.
+    // Hitungan hari ini (reset 00.00 WIB) hanya untuk strain/kontribusi,
+    // bukan kuota yang memblokir aksi.
     const todayStart = getJakartaTodayStart(now);
-    const [usedToday, totalToday, lastSame, lastAny, meTimeMember] = await Promise.all([
-      prisma.interactionLog.count({
-        where: { petId, userId, action, createdAt: { gte: todayStart } },
-      }),
-      // Total berdua: yang dirasakan kucing adalah gabungan aksi kedua pemain.
-      prisma.interactionLog.count({
-        where: { petId, action, createdAt: { gte: todayStart } },
-      }),
-      prisma.interactionLog.findFirst({
-        where: { petId, action },
-        orderBy: { createdAt: "desc" },
-        select: { createdAt: true },
-      }),
-      // Interaksi terakhir apa pun, untuk mood kesepian sebelum aksi ini.
-      prisma.interactionLog.findFirst({
-        where: { petId },
-        orderBy: { createdAt: "desc" },
-        select: { createdAt: true },
-      }),
-      // Safe Space: bila ada yang me-time, decay di-pause (lihat gameLogic).
-      prisma.petMember.findFirst({
-        where: { petId, isMeTimeMode: true },
-        select: { id: true },
-      }),
-    ]);
+    const [usedToday, lastSame, lastAny, firstCare, unlockedRecords] =
+      await Promise.all([
+        prisma.interactionLog.count({
+          where: { petId, userId, action, createdAt: { gte: todayStart } },
+        }),
+        prisma.interactionLog.findFirst({
+          where: { petId, userId, action },
+          orderBy: { createdAt: "desc" },
+          select: { createdAt: true },
+        }),
+        prisma.interactionLog.findFirst({
+          where: { petId, userId },
+          orderBy: { createdAt: "desc" },
+          select: { createdAt: true },
+        }),
+        // Cukup cek keberadaan satu aksi untuk FIRST_PURR (dulu memuat
+        // seluruh riwayat interaksi tiap kali tombol ditekan).
+        prisma.interactionLog.findFirst({
+          where: { petId, userId, action: { not: "LOVE_NOTE" } },
+          select: { id: true },
+        }),
+        prisma.petAchievement.findMany({
+          where: { petId },
+          select: { key: true, isSecret: true, unlockedAt: true, progress: true },
+        }),
+      ]);
+    const totalToday = usedToday;
     const neglectHours = neglectHoursSince(
       lastAny?.createdAt ?? null,
       pet.lastUpdatedAt,
@@ -93,7 +97,7 @@ export async function POST(
     const status = computeStatus(pet, now, {
       lastInteractionAt: lastAny?.createdAt ?? null,
       sleeping: pet.sleeping,
-      meTime: !!meTimeMember,
+      meTime: membership.isMeTimeMode,
     });
     const result = applyAction(status, action, now, {
       actorToday: usedToday,
@@ -103,111 +107,91 @@ export async function POST(
         : null,
     });
 
-    const petUpdated = await prisma.pet.update({
-      where: { id: petId },
-      data: {
-        hunger: result.status.hunger,
-        happiness: result.status.happiness,
-        energy: result.status.energy,
-        cleanliness: result.status.cleanliness,
-        xp: pet.xp + result.xpGain,
-        level: Math.floor((pet.xp + result.xpGain) / 100) + 1,
-        sleeping: result.sleeping,
-        lastUpdatedAt: now,
-      },
-    });
-
-    const interaction = await prisma.interactionLog.create({
-      data: { petId, userId, action },
-    });
-
-    const members = await prisma.petMember.findMany({
-      where: { petId },
-      include: { user: true },
-      orderBy: { joinedAt: "asc" },
-    });
-    const partner = members.find((m) => m.userId !== userId) ?? null;
-
-    const recentPartnerInteractions = partner
-      ? await prisma.interactionLog.findMany({
-          where: { petId, userId: partner.userId, createdAt: { lte: now } },
-          orderBy: { createdAt: "desc" },
-          take: 5,
-        })
-      : [];
-
-    const secretKeys = checkInteractionSecret(
-      action,
-      now,
-      recentPartnerInteractions.map((i) => ({
-        userId: i.userId,
-        action: i.action,
-        createdAt: i.createdAt,
-      }))
-    );
-
-    const interactions = await prisma.interactionLog.findMany({
-      where: { petId, action: { not: "LOVE_NOTE" } },
-      orderBy: { createdAt: "asc" },
-    });
-    const unlockedKeys = new Set(
-      (
-        await prisma.petAchievement.findMany({
-          where: { petId },
-          select: { key: true },
-        })
-      ).map((a) => a.key)
-    );
-    const newlyUnlocked = checkUnlocks(pet.adoptedAt, unlockedKeys, now, interactions);
-    const allNewly = [...new Set([...newlyUnlocked, ...secretKeys])];
-
-    const newlyUnlockedDetails = [] as {
-      key: string;
-      title: string;
-      description: string;
-      icon: string;
-      isSecret: boolean;
-      secretMessage?: string;
-      progress: number;
-    }[];
-
-    for (const key of allNewly) {
-      const existing = await prisma.petAchievement.findUnique({
-        where: { petId_key: { petId, key } },
-      });
-      if (existing) continue;
-      const def = ACHIEVEMENT_DEFS.find((d) => d.key === key);
-      if (!def) continue;
-      await prisma.petAchievement.create({
+    const [petUpdated] = await Promise.all([
+      prisma.pet.update({
+        where: { id: petId },
         data: {
-          petId,
-          userId,
-          key: def.key,
-          title: def.title,
-          description: def.description,
-          icon: def.icon,
-          isSecret: def.isSecret,
-          secretMessage: def.secretMessage ?? null,
-          unlockedAt: now,
-          progress: 0,
+          hunger: result.status.hunger,
+          happiness: result.status.happiness,
+          energy: result.status.energy,
+          cleanliness: result.status.cleanliness,
+          xp: pet.xp + result.xpGain,
+          level: Math.floor((pet.xp + result.xpGain) / 100) + 1,
+          sleeping: result.sleeping,
+          lastUpdatedAt: now,
         },
-      });
-      newlyUnlockedDetails.push({
-        key: def.key,
-        title: def.title,
-        description: def.description,
-        icon: def.icon,
-        isSecret: def.isSecret,
-        secretMessage: def.secretMessage,
-        progress: 0,
-      });
+      }),
+      prisma.interactionLog.create({
+        data: { petId, userId, action },
+      }),
+    ]);
+
+    const secretKeys = checkInteractionSecret(action, now);
+    const unlockedKeys = new Set(unlockedRecords.map((a) => a.key));
+    const newlyUnlocked = checkUnlocks(
+      pet.adoptedAt,
+      unlockedKeys,
+      now,
+      firstCare ? [{ userId, action: "PET", createdAt: now }] : []
+    );
+    const allNewly = [...new Set([...newlyUnlocked, ...secretKeys])].filter(
+      (key) => !unlockedKeys.has(key)
+    );
+
+    const newlyUnlockedDetails: AchievementView[] = [];
+    if (allNewly.length > 0) {
+      const created = allNewly
+        .map((key) => {
+          const def = ACHIEVEMENT_DEFS.find((d) => d.key === key);
+          if (!def) return null;
+          return {
+            def,
+            row: {
+              petId,
+              userId,
+              key: def.key,
+              title: def.title,
+              description: def.description,
+              icon: def.icon,
+              isSecret: def.isSecret,
+              secretMessage: def.secretMessage ?? null,
+              unlockedAt: now,
+              progress: 0,
+            },
+          };
+        })
+        .filter((r): r is NonNullable<typeof r> => r !== null);
+      if (created.length > 0) {
+        await prisma.petAchievement.createMany({
+          data: created.map((c) => c.row),
+          skipDuplicates: true,
+        });
+        for (const { def, row } of created) {
+          unlockedRecords.push({
+            key: row.key,
+            isSecret: row.isSecret,
+            unlockedAt: row.unlockedAt,
+            progress: row.progress,
+          });
+          newlyUnlockedDetails.push({
+            key: def.key,
+            title: def.title,
+            description: def.description,
+            icon: def.icon,
+            isSecret: def.isSecret,
+            secretMessage: def.secretMessage,
+            unlocked: true,
+            unlockedAt: now,
+            progress: 0,
+          });
+        }
+      }
     }
 
-    const unlockedRecords: UnlockedAchievementRecord[] = await prisma.petAchievement.findMany({
-      where: { petId },
-    });
-
-    const achievements = getAchievementViews(unlockedRecords, getDaysTogether(pet));
+    const achievements = getAchievementViews(
+      unlockedRecords,
+      getDaysTogether(pet)
+    );
 
     return NextResponse.json({
       pet: petUpdated,
@@ -218,12 +202,9 @@ export async function POST(
       strain: result.strain,
       reaction: result.reaction,
       message: result.message,
-      // Berapa jam kucing ditinggal sebelum aksi ini (untuk mood kesepian).
       neglectHours: Math.round(neglectHours * 10) / 10,
       newlyUnlocked: newlyUnlockedDetails,
       achievements,
-      // Hitungan hari ini (reset 00.00 WIB) untuk kontribusi & strain —
-      // bukan kuota: tidak ada batas, angka ini boleh terus naik.
       quota: {
         action,
         usedToday: usedToday + 1,

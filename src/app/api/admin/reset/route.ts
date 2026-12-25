@@ -34,13 +34,13 @@ async function collectVoiceUrls() {
 }
 
 /**
- * Reset progres khusus admin (Daniel & SAE saja).
+ * Reset progres khusus admin — hanya SAE (divalidasi juga di server).
  * Scope:
  *  - emotion: hapus semua love-note beremosi (+ file suara), loveNote dikosongkan
  *  - status:  status pet kembali default, XP/level dari nol
  *  - activity: hapus semua log interaksi + achievement (+ file suara & loveNote)
  *  - all:     semuanya + nama/tujuan kucing per member dikosongkan,
- *             adoptedAt di-reset ke hari ini (hari bersama mulai dari 0)
+ *             adoptedAt di-reset ke hari ini (hitungan hari mulai dari 0)
  */
 export async function POST(req: Request) {
   try {

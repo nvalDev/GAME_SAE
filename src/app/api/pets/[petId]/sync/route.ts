@@ -2,40 +2,20 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { computeStatus, neglectHoursSince } from "@/lib/gameLogic";
-import { PARALLEL_WINDOW_MS } from "@/lib/constants";
-import { toMusicStateView } from "@/lib/music";
 
 /**
  * Lane sinkronisasi RINGAN untuk panggung (realtime tanpa WebSocket —
- * aman di hosting serverless seperti Vercel yang tidak punya proses
- * persisten). Dipanggil Dashboard tiap ~2,5 detik saat tab terlihat:
+ * aman di hosting serverless). Dipanggil Dashboard tiap ~3,5 detik hanya
+ * saat tab terlihat & online:
  *
- *  - heartbeat presence pemanggil (lastSeenAt, throttle 10 detik) supaya
- *    status ONLINE / "terakhir aktif" pasangan selalu mutakhir,
- *  - state musik BERSAMA (playlist/volume/posisi/track) — perubahan dari
- *    device pasangan muncul dalam hitungan detik di sini,
- *  - presence + me-time kedua pemain,
- *  - status decay terkini (hunger/dll dihitung dari waktu, tanpa reload
- *    data berat),
- *  - `dataRev`: sidik jari data berat (log/chat/kapsul/progress). Bila
- *    berubah, client memuat ulang payload lengkap sekali — bukan tiap poll.
+ *  - heartbeat presence (lastSeenAt, throttle 15 detik, non-blocking),
+ *  - status decay terkini (dihitung dari waktu, tanpa reload data berat),
+ *  - `dataRev`: sidik jari data berat; bila berubah, client memuat ulang
+ *    payload lengkap sekali — bukan tiap poll.
  *
- * POST ke endpoint yang sama = heartbeat saja (dipakai MusicProvider di
- * semua halaman, bukan cuma panggung, agar pemain tetap terlihat online
- * saat berpindah halaman SPA).
+ * POST ke endpoint yang sama = heartbeat saja.
  */
-
-const HEARTBEAT_THROTTLE_MS = 10_000;
-
-async function heartbeat(petId: string, userId: string, lastSeenAt: Date, now: Date) {
-  if (now.getTime() - new Date(lastSeenAt).getTime() <= HEARTBEAT_THROTTLE_MS) return;
-  await prisma.petMember
-    .update({
-      where: { petId_userId: { petId, userId } },
-      data: { lastSeenAt: now },
-    })
-    .catch(() => undefined);
-}
+const HEARTBEAT_THROTTLE_MS = 15_000;
 
 export async function GET(
   _req: Request,
@@ -48,67 +28,62 @@ export async function GET(
       return NextResponse.json({ error: "Belum terautentikasi." }, { status: 401 });
     }
     const { petId } = await params;
+
+    // Satu query untuk cek akses + data pet (dulu dua query terpisah).
     const membership = await prisma.petMember.findFirst({
       where: { petId, userId },
-      select: { id: true, lastSeenAt: true },
+      select: {
+        lastSeenAt: true,
+        isMeTimeMode: true,
+        pet: {
+          select: {
+            hunger: true,
+            happiness: true,
+            energy: true,
+            cleanliness: true,
+            sleeping: true,
+            level: true,
+            xp: true,
+            loveNote: true,
+            lastUpdatedAt: true,
+          },
+        },
+      },
     });
     if (!membership) {
       return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
     }
-
-    const now = new Date();
-    await heartbeat(petId, userId, membership.lastSeenAt, now);
-
-    const [pet, members, latestInteraction, capsuleAgg] = await Promise.all([
-      prisma.pet.findUnique({
-        where: { id: petId },
-        select: {
-          hunger: true,
-          happiness: true,
-          energy: true,
-          cleanliness: true,
-          sleeping: true,
-          level: true,
-          xp: true,
-          loveNote: true,
-          lastUpdatedAt: true,
-          adoptedAt: true,
-          anniversaryStartDate: true,
-          musicSource: true,
-          musicTrackId: true,
-          musicYoutubeId: true,
-          musicYoutubeTitle: true,
-          musicYoutubeChannel: true,
-          musicPlaylistId: true,
-          musicPlaylistIndex: true,
-          musicIsPlaying: true,
-          musicVolume: true,
-          musicPositionSec: true,
-          musicLoopMode: true,
-          musicShuffle: true,
-          musicUpdatedAt: true,
-        },
-      }),
-      prisma.petMember.findMany({
-        where: { petId },
-        select: { userId: true, isMeTimeMode: true, meTimeNote: true, lastSeenAt: true },
-      }),
-      prisma.interactionLog.findFirst({
-        where: { petId },
-        orderBy: { createdAt: "desc" },
-        select: { createdAt: true },
-      }),
-      prisma.timeCapsule.aggregate({
-        where: { petId },
-        _count: { _all: true },
-        _max: { createdAt: true, openedAt: true },
-      }),
-    ]);
+    const pet = membership.pet;
     if (!pet) {
       return NextResponse.json({ error: "Pet tidak ditemukan." }, { status: 404 });
     }
 
-    const meTimeActive = members.some((m) => m.isMeTimeMode);
+    const now = new Date();
+    // Heartbeat tidak menahan response — bila terputus, poll berikutnya
+    // akan mencoba lagi setelah throttle.
+    if (now.getTime() - new Date(membership.lastSeenAt).getTime() > HEARTBEAT_THROTTLE_MS) {
+      void prisma.petMember
+        .update({
+          where: { petId_userId: { petId, userId } },
+          data: { lastSeenAt: now },
+        })
+        .catch(() => undefined);
+    }
+
+    const [latestInteraction, capsuleAgg] = await Promise.all([
+      prisma.interactionLog.findFirst({
+        where: { petId, userId },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      }),
+      prisma.timeCapsule.aggregate({
+        where: { petId, authorId: userId },
+        _count: { _all: true },
+        _max: { createdAt: true, openedAt: true },
+      }),
+    ]);
+
+    const meTimeActive = membership.isMeTimeMode;
     const lastInteractionAt = latestInteraction?.createdAt ?? null;
     const status = computeStatus(pet, now, {
       lastInteractionAt,
@@ -118,12 +93,8 @@ export async function GET(
     const neglectHours = meTimeActive
       ? 0
       : neglectHoursSince(lastInteractionAt, pet.lastUpdatedAt, now);
-    const seenAt = (m: { userId: string; lastSeenAt: Date }) =>
-      m.userId === userId ? now : new Date(m.lastSeenAt);
-    const parallelPlay =
-      members.length >= 2 &&
-      members.every((m) => now.getTime() - seenAt(m).getTime() <= PARALLEL_WINDOW_MS);
 
+    // Format WAJIB identik dengan GET /api/pets/[petId].
     const dataRev = [
       lastInteractionAt?.toISOString() ?? "",
       capsuleAgg._count._all,
@@ -138,23 +109,14 @@ export async function GET(
       {
         serverNow: now.toISOString(),
         currentUserId: userId,
-        musicState: toMusicStateView(pet),
-        presence: members.map((m) => ({
-          userId: m.userId,
-          isMeTimeMode: m.isMeTimeMode,
-          meTimeNote: m.meTimeNote,
-          lastSeenAt: (m.userId === userId ? now : new Date(m.lastSeenAt)).toISOString(),
-        })),
         status,
         sleeping: pet.sleeping,
         neglectHours: Math.round(neglectHours * 10) / 10,
-        parallelPlay,
         lastInteractionAt,
         petPatch: {
           level: pet.level,
           xp: pet.xp,
           sleeping: pet.sleeping,
-          loveNote: pet.loveNote,
         },
         dataRev,
       },
@@ -181,13 +143,20 @@ export async function POST(
     const { petId } = await params;
     const membership = await prisma.petMember.findFirst({
       where: { petId, userId },
-      select: { id: true, lastSeenAt: true },
+      select: { lastSeenAt: true },
     });
     if (!membership) {
       return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
     }
     const now = new Date();
-    await heartbeat(petId, userId, membership.lastSeenAt, now);
+    if (now.getTime() - new Date(membership.lastSeenAt).getTime() > HEARTBEAT_THROTTLE_MS) {
+      void prisma.petMember
+        .update({
+          where: { petId_userId: { petId, userId } },
+          data: { lastSeenAt: now },
+        })
+        .catch(() => undefined);
+    }
     return NextResponse.json(
       { ok: true, serverNow: now.toISOString() },
       { headers: { "Cache-Control": "no-store" } }

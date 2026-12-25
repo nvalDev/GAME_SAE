@@ -28,9 +28,9 @@ export const EMOTION_META: Record<NoteEmotion, EmotionMeta> = {
 };
 
 /**
- * Sprite per emosi PER KUCING. Khusus malu: kucing SAE memakai file
- * "blush" bawaannya (memang sudah malu-malu), kucing Daniel memakai
- * sprite "malu" khusus. Sisanya sama untuk keduanya.
+ * Sprite per emosi untuk kucing SAE. Khusus malu: kucing SAE memakai file
+ * "blush" bawaannya (memang sudah malu-malu). Fallback lama untuk who lain
+ * tetap dipertahankan agar aset legacy tidak rusak.
  */
 export function spriteForEmotion(who: CatWho, emotion: NoteEmotion): CatExpression {
   switch (emotion) {

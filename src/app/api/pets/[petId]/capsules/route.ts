@@ -84,9 +84,22 @@ export async function GET(
       return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
     }
     const now = new Date();
+    // Select eksplisit: JANGAN menarik songData (BYTEA audio) saat
+    // menampilkan daftar botol — lagu diputar lewat songUrl.
     const rows = await prisma.timeCapsule.findMany({
-      where: { petId },
-      include: { author: { select: { name: true, email: true } } },
+      where: { petId, authorId: userId },
+      select: {
+        id: true,
+        authorId: true,
+        content: true,
+        unlockAt: true,
+        openedAt: true,
+        createdAt: true,
+        songTitle: true,
+        songArtist: true,
+        songUrl: true,
+        author: { select: { name: true, email: true } },
+      },
       orderBy: [{ unlockAt: "asc" }, { createdAt: "asc" }],
       take: 50,
     });

@@ -21,7 +21,7 @@ export default function ParentPhoto({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
-      alt={`Foto ${who === "sae" ? "SAE" : "Daniel"}`}
+      alt="Foto SAE"
       draggable={false}
       className={className}
     />

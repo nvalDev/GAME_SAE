@@ -6,9 +6,9 @@ const SOUND_FILES: Record<CatSound, string> = {
   meow: "/assets/cat-meow.mp3",
   mad: "/assets/cat-mad.mp3",
   sleep: "/assets/cat-meow.mp3",
-  // cihuy: momen gombal (kata buat dia, note senang, kucing Daniel titip kata manis)
+  // cihuy: momen senang/gombal (dipertahankan untuk kompatibilitas aset)
   gombal: "/assets/cihuy.mp3",
-  // mwehehe: momen malu (note malu, kucing SAE digelus/dipanggil)
+  // mwehehe: momen malu (kucing SAE digelus/dipanggil)
   malu: "/assets/mwehehe.mp3",
 };
 

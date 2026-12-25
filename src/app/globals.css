@@ -1,12 +1,10 @@
-@import url("https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap");
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 html,
 body {
-  @apply bg-[#FFF3EC] text-[#4A3B47];
+  @apply bg-[#FFF3EC] text-[#33263A];
 }
 
 /* Safe-area HP ber-notch (PWA standalone / APK Capacitor): di desktop dan
@@ -33,11 +31,11 @@ body {
 }
 ::-webkit-scrollbar-track {
   background: #ffe4ee;
-  border-left: 2px solid #4a3b47;
+  border-left: 2px solid #33263a;
 }
 ::-webkit-scrollbar-thumb {
   background: #ff5c97;
-  border: 2px solid #4a3b47;
+  border: 2px solid #33263a;
   border-radius: 0;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -125,42 +123,42 @@ body {
    PIXEL ART THEME (halaman login / konsisten dengan PetCanvas)
    ============================================================ */
 
-/* Font pixel: judul pakai Press Start 2P, teks pakai VT323 */
+/* Font pixel: judul pakai Press Start 2P, teks pakai VT323 (self-host via next/font) */
 .font-pixel {
-  font-family: "Press Start 2P", "Courier New", monospace;
+  font-family: var(--font-pixel), "Press Start 2P", "Courier New", monospace;
 }
 .font-pixel-body {
-  font-family: "VT323", "Courier New", monospace;
+  font-family: var(--font-pixel-body), "VT323", "Courier New", monospace;
 }
 
 /* Judul dengan bayangan teks bertangga khas pixel */
 .pixel-title-shadow {
   text-shadow:
-    3px 3px 0 #7a2b4d,
-    6px 6px 0 rgba(74, 59, 71, 0.25);
+    3px 3px 0 #6b3f2a,
+    6px 6px 0 rgba(51, 38, 58, 0.35);
 }
 
 /* Panel pixel: sudut tegas, border tebal gelap, hard shadow */
 .pixel-panel {
   min-width: 0;
-  border: 4px solid #4a3b47;
+  border: 4px solid #33263a;
   border-radius: 0;
-  background: #fffbf2;
+  background: #fff8ec;
   box-shadow:
     inset -6px -6px 0 rgba(232, 217, 200, 0.65),
     inset 6px 6px 0 rgba(255, 255, 255, 0.9),
-    10px 10px 0 #4a3b47;
+    10px 10px 0 #33263a;
 }
 
 /* Frame pixel untuk canvas kucing di halaman login */
 .pixel-frame {
-  border: 4px solid #4a3b47;
+  border: 4px solid #33263a;
   border-radius: 0;
   background: #ffe4ee;
   box-shadow:
     inset -4px -4px 0 rgba(122, 43, 77, 0.25),
     inset 4px 4px 0 rgba(255, 255, 255, 0.75),
-    6px 6px 0 #4a3b47;
+    6px 6px 0 #33263a;
   overflow: hidden;
 }
 .pixel-frame canvas {
@@ -170,12 +168,12 @@ body {
 
 /* Tombol pixel: bevel masuk/keluar + hard shadow, "tertekan" saat klik */
 .pixel-btn {
-  border: 3px solid #4a3b47;
+  border: 3px solid #33263a;
   border-radius: 0;
   box-shadow:
     inset -4px -4px 0 rgba(0, 0, 0, 0.18),
     inset 4px 4px 0 rgba(255, 255, 255, 0.4),
-    0 5px 0 #4a3b47;
+    0 5px 0 #33263a;
   transition: transform 60ms steps(2), box-shadow 60ms steps(2);
   -webkit-tap-highlight-color: transparent;
 }
@@ -187,7 +185,7 @@ body {
   box-shadow:
     inset -4px -4px 0 rgba(0, 0, 0, 0.18),
     inset 4px 4px 0 rgba(255, 255, 255, 0.4),
-    0 1px 0 #4a3b47;
+    0 1px 0 #33263a;
 }
 .pixel-btn:disabled {
   opacity: 0.65;
@@ -196,11 +194,11 @@ body {
 
 /* Input pixel: cekung dengan bevel dalam */
 .pixel-input {
-  border: 3px solid #4a3b47;
+  border: 3px solid #33263a;
   border-radius: 0;
   background: #fffdf8;
   box-shadow: inset 3px 3px 0 #e8d9c8;
-  color: #4a3b47;
+  color: #33263a;
 }
 .pixel-input::placeholder {
   color: #c4a6b5;
@@ -213,26 +211,27 @@ body {
     0 0 0 3px #ffa3c6;
 }
 
-/* Background checkerboard pixel pastel */
+/* Background kertas dinding pixel —Checkerboard lembut + tekstur kain */
 .pixel-bg {
-  background-color: #fff3ec;
+  background-color: #f7e8d8;
   background-image:
-    linear-gradient(45deg, rgba(255, 163, 198, 0.14) 25%, transparent 25%, transparent 75%, rgba(255, 163, 198, 0.14) 75%),
-    linear-gradient(45deg, rgba(255, 163, 198, 0.14) 25%, transparent 25%, transparent 75%, rgba(255, 163, 198, 0.14) 75%);
-  background-size: 32px 32px;
-  background-position: 0 0, 16px 16px;
+    linear-gradient(45deg, rgba(238, 107, 152, 0.09) 25%, transparent 25%, transparent 75%, rgba(238, 107, 152, 0.09) 75%),
+    linear-gradient(45deg, rgba(238, 107, 152, 0.09) 25%, transparent 25%, transparent 75%, rgba(238, 107, 152, 0.09) 75%),
+    repeating-linear-gradient(90deg, rgba(140, 88, 52, 0.04) 0 2px, transparent 2px 16px);
+  background-size: 32px 32px, 32px 32px, 16px 16px;
+  background-position: 0 0, 16px 16px, 0 0;
 }
 
 /* Kartu pixel versi lebih ringan untuk panel-panel dashboard */
 .pixel-card {
   min-width: 0;
-  border: 3px solid #4a3b47;
+  border: 3px solid #33263a;
   border-radius: 0;
-  background: #fffbf2;
+  background: #fff8ec;
   box-shadow:
     inset -5px -5px 0 rgba(232, 217, 200, 0.55),
     inset 5px 5px 0 rgba(255, 255, 255, 0.9),
-    6px 6px 0 #4a3b47;
+    6px 6px 0 #33263a;
 }
 
 /* Gambar sprite pixel: pertahankan tepian piksel yang tajam */
@@ -473,7 +472,7 @@ body {
   appearance: none;
   width: 20px;
   height: 20px;
-  border: 3px solid #4a3b47;
+  border: 3px solid #33263a;
   border-radius: 0;
   background: #fffdf8;
   box-shadow: inset 2px 2px 0 #e8d9c8;
@@ -486,3 +485,300 @@ body {
     inset -3px -3px 0 rgba(0, 0, 0, 0.2),
     inset 3px 3px 0 rgba(255, 255, 255, 0.45);
 }
+
+/* ============================================================
+   COZY PIXEL ROOM — sistem ruangan (bukan dashboard kotak-kotak)
+   Dinding kertas, papan lantai kayu, jendela panggung, rak &
+   catatan tempel. Semua sudut tetap tegas & berbayang bertangga.
+   ============================================================ */
+
+:root {
+  --ink: #33263a;
+  --paper: #fff8ec;
+  --wall: #f8e7d4;
+  --wall-stripe: #f3dbc8;
+  --wood: #b97a4b;
+  --wood-dark: #8c5834;
+  --wood-light: #d69d6d;
+  --rose: #ee6b98;
+  --rose-deep: #b83e69;
+  --sage: #59b98c;
+  --butter: #f6c667;
+  --lilac: #8c7be3;
+  --ink-soft: #7d677c;
+}
+
+/* Dinding kamar: garis vertikal bergaya wallpaper + titik pixel */
+.room-wall {
+  background-color: var(--wall);
+  background-image:
+    repeating-linear-gradient(90deg, var(--wall-stripe) 0 16px, transparent 16px 32px),
+    radial-gradient(circle at 8px 8px, rgba(184, 62, 105, 0.13) 1.5px, transparent 1.5px);
+  background-size: 32px 32px, 32px 32px;
+}
+
+/* Papan lantai kayu: plankan horizontal + sambungan berselang */
+.room-floor {
+  background-color: var(--wood);
+  background-image:
+    repeating-linear-gradient(0deg, rgba(51, 38, 58, 0.22) 0 2px, transparent 2px 20px),
+    repeating-linear-gradient(90deg, rgba(51, 38, 58, 0.16) 0 2px, transparent 2px 84px);
+  border-top: 4px solid var(--ink);
+  box-shadow: inset 0 5px 0 rgba(255, 255, 255, 0.22), inset 0 -5px 0 rgba(51, 38, 58, 0.2);
+}
+
+/* Rangka ruangan utama: perluasan .pixel-panel dengan atap & lantai */
+.room-shell {
+  min-width: 0;
+  border: 4px solid var(--ink);
+  border-radius: 0;
+  background: var(--wall);
+  box-shadow:
+    inset 0 0 0 4px rgba(255, 255, 255, 0.35),
+    10px 10px 0 var(--ink);
+}
+
+/* Papan nama kayu di atas ruangan */
+.room-sign {
+  background-color: var(--wood);
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 28px, transparent 28px 56px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(51, 38, 58, 0.16));
+  border-bottom: 4px solid var(--ink);
+  box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.28), inset 0 -4px 0 rgba(51, 38, 58, 0.22);
+}
+
+/* Pintu/kartrid navigasi: pintu kamar dengan lubang kunci & lampu */
+.room-door {
+  position: relative;
+  min-width: 0;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: #fff9ef;
+  color: var(--ink);
+  box-shadow:
+    inset -4px -4px 0 rgba(184, 122, 75, 0.2),
+    inset 4px 4px 0 rgba(255, 255, 255, 0.85),
+    4px 4px 0 var(--ink);
+  transition: transform 70ms steps(2), box-shadow 70ms steps(2);
+  -webkit-tap-highlight-color: transparent;
+}
+.room-door:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow:
+    inset -4px -4px 0 rgba(184, 122, 75, 0.2),
+    inset 4px 4px 0 rgba(255, 255, 255, 0.85),
+    5px 5px 0 var(--ink);
+}
+.room-door:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow:
+    inset -4px -4px 0 rgba(184, 122, 75, 0.2),
+    inset 4px 4px 0 rgba(255, 255, 255, 0.85),
+    1px 1px 0 var(--ink);
+}
+.room-door[data-active="true"] {
+  background: var(--rose);
+  color: #fffdf8;
+  box-shadow:
+    inset -4px -4px 0 rgba(51, 38, 58, 0.22),
+    inset 4px 4px 0 rgba(255, 255, 255, 0.35),
+    4px 4px 0 var(--ink);
+}
+.room-door:focus-visible,
+.pixel-btn:focus-visible,
+.pixel-input:focus-visible {
+  outline: 3px solid var(--lilac);
+  outline-offset: 2px;
+}
+
+/* Jendela panggung: bingkai kayu + tirai atas + ambang jendela */
+.room-window {
+  border: 4px solid var(--ink);
+  border-radius: 0;
+  background: var(--wood);
+  padding: 6px;
+  box-shadow:
+    inset 3px 3px 0 var(--wood-light),
+    inset -3px -3px 0 var(--wood-dark),
+    6px 6px 0 var(--ink);
+}
+.room-window-glass {
+  position: relative;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  box-shadow: inset 4px 4px 0 rgba(51, 38, 58, 0.16);
+}
+/* Scanline halus + kilau kaca, tidak mengaburkan sprite */
+.room-window-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  background:
+    repeating-linear-gradient(0deg, rgba(51, 38, 58, 0.055) 0 1px, transparent 1px 4px),
+    linear-gradient(115deg, rgba(255, 255, 255, 0.14) 0 22%, transparent 22% 100%);
+}
+/* Tirai atas bergelombang bertangga (pixel valance) */
+.room-valance {
+  height: 18px;
+  background-color: var(--rose);
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 22px, rgba(51, 38, 58, 0.22) 22px 24px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0 6px, transparent 6px);
+  border-bottom: 3px solid var(--ink);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.3);
+}
+/* Ambang jendela (tempat pot / rak mini) */
+.room-sill {
+  height: 12px;
+  margin: 6px -6px -6px;
+  background-color: var(--wood-dark);
+  border-top: 3px solid var(--ink);
+  box-shadow: inset 0 3px 0 var(--wood-light);
+}
+
+/* Catatan tempel / sticky note di dinding */
+.room-note {
+  position: relative;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: #fff9e6;
+  box-shadow:
+    inset -4px -4px 0 rgba(226, 200, 148, 0.45),
+    5px 5px 0 var(--ink);
+}
+.room-note::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-4deg);
+  width: 42px;
+  height: 12px;
+  background: rgba(246, 198, 103, 0.8);
+  border: 2px solid var(--ink);
+}
+.room-note--lilac {
+  background: #f1ecff;
+  box-shadow:
+    inset -4px -4px 0 rgba(166, 148, 224, 0.28),
+    5px 5px 0 var(--ink);
+}
+.room-note--rose {
+  background: #fff0f4;
+  box-shadow:
+    inset -4px -4px 0 rgba(238, 107, 152, 0.2),
+    5px 5px 0 var(--ink);
+}
+
+/* Rak kayu bertingkat untuk botol pesan & dekorasi */
+.room-shelf {
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: #fff8ec;
+  box-shadow: inset 3px 3px 0 rgba(255, 255, 255, 0.75), 4px 4px 0 var(--ink);
+}
+.room-shelf-plank {
+  height: 14px;
+  background-color: var(--wood);
+  border: 3px solid var(--ink);
+  box-shadow: inset 0 3px 0 var(--wood-light), inset 0 -3px 0 rgba(51, 38, 58, 0.2);
+}
+
+/* Nametag / papan kecil bertali */
+.room-tag {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: #fff9ef;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+/* Tombol aksi perawatan: tactile key di atas nampan kayu */
+.care-key {
+  position: relative;
+  min-width: 0;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  color: #fffdf8;
+  box-shadow:
+    inset -4px -4px 0 rgba(51, 38, 58, 0.24),
+    inset 4px 4px 0 rgba(255, 255, 255, 0.3),
+    0 5px 0 var(--ink);
+  transition: transform 60ms steps(2), box-shadow 60ms steps(2);
+  -webkit-tap-highlight-color: transparent;
+}
+.care-key:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+.care-key:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow:
+    inset -4px -4px 0 rgba(51, 38, 58, 0.24),
+    inset 4px 4px 0 rgba(255, 255, 255, 0.3),
+    0 1px 0 var(--ink);
+}
+.care-key:disabled {
+  background: #e8ded4 !important;
+  color: #a3949b;
+  cursor: not-allowed;
+  box-shadow: 0 3px 0 var(--ink);
+}
+.care-key:focus-visible {
+  outline: 3px solid var(--lilac);
+  outline-offset: 2px;
+}
+.care-tray {
+  border: 4px solid var(--ink);
+  border-radius: 0;
+  background-color: var(--wood-dark);
+  background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 34px, transparent 34px 68px);
+  box-shadow: inset 0 4px 0 var(--wood-light), 6px 6px 0 var(--ink);
+}
+
+/* LED indikator kecil */
+.room-led {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--ink);
+  background: #b9aeb5;
+}
+.room-led[data-on="true"] {
+  background: var(--sage);
+  box-shadow: 0 0 0 2px rgba(89, 185, 140, 0.35);
+}
+
+/* Tanaman pot pixel kecil untuk sudut ruangan */
+.room-plant {
+  position: relative;
+  width: 52px;
+  height: 60px;
+  flex: none;
+}
+.room-plant-pot {
+  position: absolute;
+  bottom: 0;
+  left: 10px;
+  width: 32px;
+  height: 18px;
+  background: #c8764f;
+  border: 3px solid var(--ink);
+  box-shadow: inset -4px -4px 0 rgba(51, 38, 58, 0.22), 3px 3px 0 var(--ink);
+}
+.room-plant-leaf {
+  position: absolute;
+  background: var(--sage);
+  border: 3px solid var(--ink);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Hindi fokus berlebihan pada font pixel: label kecil tetap terbaca */
+.pixel-micro {
+  font-family: var(--font-pixel), "Press Start 2P", "Courier New", monospace;
+  font-size: 8px;
+  line-height: 1.65;
+  letter-spacing: 0.02em;
+}
+

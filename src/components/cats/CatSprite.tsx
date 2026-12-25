@@ -59,16 +59,13 @@ export default function CatSprite({
   className?: string;
   /** Tanpa frame pixel — sprite transparan langsung di atas scene/background. */
   frameless?: boolean;
-  /** Mirror horizontal (dipakai kucing SAE agar menghadap ke tengah/Daniel). */
+  /** Mirror horizontal (opsional untuk variasi arah hadap kucing). */
   flip?: boolean;
 }) {
   const version = useAssetVersion(`${who}-${expression}`);
   const baseSrc = catSpriteSrc(who, expression);
   const src = version ? `${baseSrc}?v=${version}` : baseSrc;
-  const alt =
-    who === "sae"
-      ? `Kucing SAE — ${CAT_EXPRESSION_LABEL[expression]}`
-      : `Kucing Daniel — ${CAT_EXPRESSION_LABEL[expression]}`;
+  const alt = `Kucing SAE — ${CAT_EXPRESSION_LABEL[expression]}`;
 
   return (
     <figure className={className}>
@@ -80,7 +77,7 @@ export default function CatSprite({
           {/* bayangan lantai pixel */}
           <div
             aria-hidden
-            className="absolute left-1/2 bottom-[6%] h-[7%] w-[62%] -translate-x-1/2 bg-[#4A3B47]/25"
+            className="absolute left-1/2 bottom-[6%] h-[7%] w-[62%] -translate-x-1/2 bg-[#33263A]/25"
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -102,7 +99,7 @@ export default function CatSprite({
           {/* bayangan lantai pixel */}
           <div
             aria-hidden
-            className="absolute left-1/2 bottom-[9%] h-[7%] w-[58%] -translate-x-1/2 bg-[#4A3B47]/20"
+            className="absolute left-1/2 bottom-[9%] h-[7%] w-[58%] -translate-x-1/2 bg-[#33263A]/20"
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -118,7 +115,7 @@ export default function CatSprite({
       {(label || showExpressionLabel) && (
         <figcaption className="mt-2 text-center leading-none">
           {label && (
-            <span className="font-pixel block text-[9px] text-[#4A3B47]">{label}</span>
+            <span className="font-pixel block text-[9px] text-[#33263A]">{label}</span>
           )}
           {showExpressionLabel && (
             <span className="font-pixel-body block text-lg text-[#D94F7C]">

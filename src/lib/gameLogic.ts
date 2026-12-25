@@ -91,7 +91,7 @@ export type ActionReaction = "nyaman" | "bosan" | "sebal" | "kesal";
 export interface ActionContext {
   /** Aksi sama oleh pemain ini hari ini (sebelum aksi sekarang). */
   actorToday?: number;
-  /** Aksi sama oleh kedua pemain hari ini (sebelum aksi sekarang). */
+  /** Aksi sama hari ini (sebelum aksi sekarang). */
   totalToday?: number;
   /** Menit sejak aksi sama terakhir (oleh siapa pun); null bila belum pernah hari ini. */
   minutesSinceLastSame?: number | null;
@@ -293,8 +293,8 @@ export function getStatusValues(pet: {
 /**
  * "Kekenyangan / kejenuhan" aksi ini untuk kucing (0..1).
  *
- * Kucing beneran tidak merasakan "kuota per orang" — ia merasakan:
- *  1. total aksi yang sama hari ini dari kedua orang tuanya,
+ * Kucing beneran tidak merasakan "kuota harian" — ia merasakan:
+ *  1. total aksi yang sama hari ini,
  *  2. rapatnya aksi itu dilakukan berurutan (burst), dan
  *  3. kondisi tubuhnya sekarang (sudah kenyang? sudah capek? sudah bersih?).
  * Aksi yang dilakukan saat kucing memang butuh (mis. makan malam setelah

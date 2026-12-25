@@ -18,7 +18,7 @@ export interface CustomDraft {
 
 const WHO_LABEL: Record<CatWho, string> = {
   sae: "SAE",
-  daniel: "DANIEL",
+  daniel: "SAE",
 };
 
 /** Crop gambar menjadi kotak 512px di client (manifest rapi untuk sprite). */
@@ -52,8 +52,8 @@ async function toSquareBlob(file: File, mime: string): Promise<Blob> {
 }
 
 /**
- * Panel kustomisasi: ganti nama + foto kucing per emosi + foto profil
- * kedua orang tua. Klik thumbnail = pilih file dari perangkat.
+ * Panel kustomisasi: ganti nama + foto kucing per emosi + foto profil.
+ * Klik thumbnail = pilih file dari perangkat.
  */
 export default function CustomizePanel({
   draft,
@@ -62,7 +62,6 @@ export default function CustomizePanel({
   onCancel,
   saving,
   error,
-  currentWho,
 }: {
   draft: CustomDraft;
   onChange: (draft: CustomDraft) => void;
@@ -70,10 +69,11 @@ export default function CustomizePanel({
   onCancel: () => void;
   saving: boolean;
   error: string | null;
-  /** Kucing milik pengguna yang sedang login (kustomisasi bersifat personal). */
-  currentWho: CatWho | null;
+  /** Kucing milik pengguna yang sedang login (dipertahankan untuk kompatibilitas). */
+  currentWho?: CatWho | null;
 }) {
   const set = (patch: Partial<CustomDraft>) => onChange({ ...draft, ...patch });
+  const effectiveWho: CatWho = "sae";
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadDone, setUploadDone] = useState<string | null>(null);
@@ -138,9 +138,8 @@ export default function CustomizePanel({
         ★ KUSTOMISASI ★
       </h3>
       <p className="font-pixel-body text-xl text-[#8A6F80] leading-tight mb-5">
-        Setiap orang punya kucingnya sendiri di panggung ini (kucing Daniel &
-        kucing SAE) — di sini hanya nama, foto kucingmu, dan foto profilmu sendiri
-        yang bisa kamu ganti. Milik pasangan tidak ikut berubah ♥
+        Di sini kamu bisa ganti nama kucingmu, foto kucing per emosi, dan foto
+        profilmu sendiri ♥
       </p>
 
       {/* Nama */}
@@ -150,7 +149,7 @@ export default function CustomizePanel({
             htmlFor="rename-name"
             className="font-pixel block text-[9px] sm:text-[10px] text-[#8A6F80] mb-2.5 leading-relaxed"
           >
-            ♥ NAMA KUCINGMU (MAKS 20 KARAKTER)
+            ♥ NAMA KUCING (MAKS 20 KARAKTER)
           </label>
           <input
             id="rename-name"
@@ -166,7 +165,7 @@ export default function CustomizePanel({
             htmlFor="rename-nickname"
             className="font-pixel block text-[9px] sm:text-[10px] text-[#8A6F80] mb-2.5 leading-relaxed"
           >
-            ★ TUJUAN KUCINGMU (MAKS 40 KARAKTER)
+            ★ TUJUAN KUCING (MAKS 40 KARAKTER)
           </label>
           <input
             id="rename-nickname"
@@ -191,7 +190,7 @@ export default function CustomizePanel({
           disabled={saving}
           className="pixel-btn font-pixel bg-[#FF5C97] text-white text-[10px] sm:text-xs px-5 py-3.5 leading-relaxed flex-1 sm:flex-none"
         >
-          {saving ? "MENYIMPAN..." : "SIMPAN NAMAMU ♥"}
+          {saving ? "MENYIMPAN..." : "SIMPAN ♥"}
         </button>
         <button
           type="button"
@@ -209,38 +208,32 @@ export default function CustomizePanel({
           ◆ FOTO KUCINGMU PER EMOSI — KLIK THUMBNAIL UNTUK MENGGANTI
         </p>
         <p className="font-pixel-body text-lg text-[#B08CA0] leading-tight mb-4">
-          Foto otomatis dipotong kotak. Ekspresi ini yang tampil saat emosi itu dikirim.
+          Foto otomatis dipotong kotak. Ganti ekspresi mana pun sesuai seleramu ♥
         </p>
-        {!currentWho && (
-          <p className="font-pixel-body text-lg text-[#B08CA0] leading-tight mb-4">
-            Kustomisasi foto personal hanya tersedia untuk akun Daniel / SAE.
-          </p>
-        )}
-        {(currentWho ? [currentWho] : []).map((who) => (
-          <div key={who} className="mb-4">
-            <p className="font-pixel-body text-xl leading-none text-[#4A3B47] mb-2">
-              Kucing {WHO_LABEL[who]}
+        <div className="mb-4">
+            <p className="font-pixel-body text-xl leading-none text-[#33263A] mb-2">
+              Kucing {WHO_LABEL[effectiveWho]}
             </p>
             <div className="grid grid-cols-4 gap-2 sm:gap-3">
               {NOTE_EMOTIONS.map((e) => {
                 const meta = EMOTION_META[e];
-                const key = `sprite-${who}-${e}`;
-                const src = catSpriteSrc(who, spriteForEmotion(who, e));
+                const key = `sprite-${effectiveWho}-${e}`;
+                const src = catSpriteSrc(effectiveWho, spriteForEmotion(effectiveWho, e));
                 const fileSrc = src;
                 return (
                   <button
                     key={e}
                     type="button"
                     disabled={uploadingKey === key}
-                    onClick={() => startUpload({ kind: "sprite", who, emotion: e })}
-                    title={`Ganti foto ${meta.label.toLowerCase()} kucing ${WHO_LABEL[who]}`}
+                    onClick={() => startUpload({ kind: "sprite", who: effectiveWho, emotion: e })}
+                    title={`Ganti foto ${meta.label.toLowerCase()} kucing ${WHO_LABEL[effectiveWho]}`}
                     className="pixel-btn relative p-0 overflow-hidden bg-white"
                     style={{ borderColor: meta.color }}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={`${fileSrc}?v=${ver}`}
-                      alt={`Kucing ${WHO_LABEL[who]} — ${meta.label}`}
+                      alt={`Kucing ${WHO_LABEL[effectiveWho]} — ${meta.label}`}
                       draggable={false}
                       className="pixel-img block w-full aspect-square object-contain bg-[#FFF0F5]"
                     />
@@ -254,11 +247,10 @@ export default function CustomizePanel({
                 );
               })}
             </div>
-          </div>
-        ))}
+        </div>
       </div>
 
-      {/* Foto profil kedua orang tua */}
+      {/* Foto profil orang tua kucing */}
       <div className="mt-2 pt-5 border-t-[3px] border-dashed border-[#FFC9DE]">
         <p className="font-pixel text-[9px] sm:text-[10px] text-[#8A6F80] mb-1.5 leading-relaxed">
           ♥ FOTO PROFILMU (ORANG TUA KUCING) — KLIK UNTUK MENGGANTI
@@ -267,30 +259,26 @@ export default function CustomizePanel({
           Tampil di chip foto panggung & kartu progress. Dipotong kotak fokus tengah.
         </p>
         <div className="flex flex-wrap gap-3">
-          {(currentWho ? [currentWho] : []).map((who) => {
-            const key = `photo-${who}`;
-            return (
-              <button
-                key={who}
-                type="button"
-                disabled={uploadingKey === key}
-                onClick={() => startUpload({ kind: "photo", who })}
-                title={`Ganti foto profil ${WHO_LABEL[who]}`}
-                className="pixel-btn relative p-0 overflow-hidden bg-white w-28"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`${catPhotoSrc(who)}?v=${ver}`}
-                  alt={`Foto profil ${WHO_LABEL[who]}`}
-                  draggable={false}
-                  className="pixel-img block w-full aspect-square object-cover"
-                />
-                <span className="font-pixel-body block text-base leading-none text-white bg-[#FF5C97] py-1">
-                  {uploadingKey === key ? "MEMUAT..." : `★ ${WHO_LABEL[who]} — GANTI`}
-                </span>
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            disabled={uploadingKey === `photo-${effectiveWho}`}
+            onClick={() => startUpload({ kind: "photo", who: effectiveWho })}
+            title={`Ganti foto profil ${WHO_LABEL[effectiveWho]}`}
+            className="pixel-btn relative p-0 overflow-hidden bg-white w-28"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`${catPhotoSrc(effectiveWho)}?v=${ver}`}
+              alt={`Foto profil ${WHO_LABEL[effectiveWho]}`}
+              draggable={false}
+              className="pixel-img block w-full aspect-square object-cover"
+            />
+            <span className="font-pixel-body block text-base leading-none text-white bg-[#FF5C97] py-1">
+              {uploadingKey === `photo-${effectiveWho}`
+                ? "MEMUAT..."
+                : `★ ${WHO_LABEL[effectiveWho]} — GANTI`}
+            </span>
+          </button>
         </div>
       </div>
 

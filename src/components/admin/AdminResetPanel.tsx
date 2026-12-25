@@ -8,8 +8,8 @@ type Scope = "emotion" | "status" | "activity" | "all";
 const SCOPES: { key: Scope; title: string; desc: string }[] = [
   {
     key: "emotion",
-    title: "Emosi & Chat",
-    desc: "Hapus semua pesan beremosi + file suaranya. Status & level tidak berubah.",
+    title: "Catatan & Emosi",
+    desc: "Hapus semua catatan beremosi SAE + file suaranya. Status & level tidak berubah.",
   },
   {
     key: "status",
@@ -19,16 +19,16 @@ const SCOPES: { key: Scope; title: string; desc: string }[] = [
   {
     key: "activity",
     title: "Aktivitas & Achievement",
-    desc: "Hapus semua log interaksi + achievement (statistik kontribusi jadi 0).",
+    desc: "Hapus semua log interaksi + achievement. Riwayat aktivitas kembali bersih.",
   },
   {
     key: "all",
     title: "SEMUA PROGRESS (FINAL)",
-    desc: "Gabungan semuanya + nama/tujuan kucing dikosongkan + hari bersama mulai lagi dari 0.",
+    desc: "Gabungan semuanya + nama/tujuan kucing dikosongkan + hitungan hari kucing mulai lagi dari 0.",
   },
 ];
 
-/** Panel reset progres khusus admin — hanya Daniel & SAE (divalidasi juga di server). */
+/** Panel reset progres khusus admin — hanya SAE (divalidasi juga di server). */
 export default function AdminResetPanel() {
   const router = useRouter();
   const [confirmScope, setConfirmScope] = useState<Scope | null>(null);
@@ -69,7 +69,7 @@ export default function AdminResetPanel() {
         ⚠ RESET PROGRES (ADMIN)
       </h2>
       <p className="font-pixel-body text-xl text-[#8A6F80] leading-tight mb-4">
-        Khusus Daniel & SAE. Setiap reset butuh konfirmasi dan **tidak bisa dibatalkan**.
+        Khusus SAE, ya. Setiap reset butuh konfirmasi dan tidak bisa dibatalkan.
         Perubahan langsung terlihat di panggung tanpa muat ulang.
       </p>
 
@@ -81,11 +81,11 @@ export default function AdminResetPanel() {
             <div
               key={s.key}
               className={`border-[3px] p-3 flex flex-wrap items-center gap-3 ${
-                danger ? "border-[#F43F5E] bg-[#FFF1F1]" : "border-[#FFC9DE] bg-[#FFFBF2]"
+                danger ? "border-[#F43F5E] bg-[#FFF1F1]" : "border-[#FFC9DE] bg-[#FFF8EC]"
               }`}
             >
               <div className="flex-1 min-w-[220px]">
-                <p className={`font-pixel text-[9px] leading-relaxed ${danger ? "text-[#F43F5E]" : "text-[#4A3B47]"}`}>
+                <p className={`font-pixel text-[9px] leading-relaxed ${danger ? "text-[#F43F5E]" : "text-[#33263A]"}`}>
                   {s.title}
                 </p>
                 <p className="font-pixel-body text-lg leading-tight text-[#8A6F80]">{s.desc}</p>
@@ -117,7 +117,7 @@ export default function AdminResetPanel() {
                   className={`pixel-btn font-pixel text-[9px] px-3 py-2.5 leading-relaxed disabled:opacity-60 ${
                     danger ? "bg-[#F43F5E] text-white" : "bg-[#FFF3EC] text-[#F43F5E]"
                   }`}
-                  style={{ borderColor: danger ? "#4A3B47" : "#F43F5E" }}
+                  style={{ borderColor: danger ? "#33263A" : "#F43F5E" }}
                 >
                   RESET
                 </button>

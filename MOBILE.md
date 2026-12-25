@@ -120,7 +120,7 @@ npm run cap:apk:debug
 # hasil: android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-APK debug ini bisa langsung dipasang (sideload) untuk dicoba berdua.
+APK debug ini bisa langsung dipasang (sideload) untuk dicoba di HP.
 
 ## Jalankan di HP — langkah demi langkah
 
@@ -145,10 +145,10 @@ ke HP lewat kabel USB ke folder `Download`, atau kirim ke diri sendiri
    - Bila muncul "tidak diizinkan memasang aplikasi dari sumber ini":
      ketuk **Settings** → aktifkan **Allow from this source** untuk
      aplikasi Files → kembali → **Install** lagi.
-3. Buka **Emeng Couple Care** dari laci aplikasi. Splash logo sesaat,
+3. Buka **Emeng Cat Care** dari laci aplikasi. Splash logo sesaat,
    lalu layar masuk Emeng (butuh internet — APK memuat web live).
-4. Ketuk tombol demo **DANIEL** atau **SAE** lalu **MASUK & RAWAT ♥**
-   (atau isi email sendiri), elus kucingnya — selesai, app jalan di HP ♥.
+4. Ketuk tombol demo **SAE** lalu **MASUK & RAWAT ♥**, elus kucingnya —
+   selesai, app jalan di HP ♥.
 
 ### Jalur B — dari source langsung ke HP fisik (sekali setup)
 
@@ -314,4 +314,4 @@ hanya untuk development lokal.
 
 ---
 
-*Emeng Couple Care — proyek orisinal Daniel, dibuat untuk SAE & kucing-kucingnya ♥*
+*Emeng Cat Care — dibuat dengan sepenuh hati untuk SAE & kucingnya ♥*

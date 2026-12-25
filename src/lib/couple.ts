@@ -10,7 +10,7 @@ export interface PetContext {
 }
 
 /**
- * Ambil konteks pet + pasangan untuk user yang sedang terautentikasi.
+ * Ambil konteks pet untuk user yang sedang terautentikasi (single player).
  */
 export async function getPetContextForUser(
   userId: string,
@@ -24,7 +24,7 @@ export async function getPetContextForUser(
     },
   });
 
-  // Tanpa pet -> belum ada pasangan tercinta.
+  // Tanpa pet -> pengguna belum punya kucing.
   if (!membership) return null;
   const pet = membership.pet;
 
