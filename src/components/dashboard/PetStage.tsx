@@ -10,17 +10,17 @@ import {
 import CatSprite from "@/components/cats/CatSprite";
 import ParentPhoto from "@/components/cats/ParentPhoto";
 import ChatBubble from "@/components/cats/ChatBubble";
-import { CAT_EXPRESSION_LABEL, expressionForCat } from "@/lib/catSprites";
+import { expressionForCat } from "@/lib/catSprites";
 import { playOneShot } from "@/lib/sounds";
 
-// Nada bubble kucing SAE: lucu & no-pressure — ajakan lembut, tidak menuntut.
+// Bubble singkat: satu perasaan + satu glif, tanpa kalimat panjang.
 const ACTION_BUBBLE: Record<string, string> = {
-  PET: "Ehe... digelus pelan-pelan ♥",
-  FEED: "Nyam nyam... pelan-pelan ya ◆",
-  PLAY: "Ayo main pelan-pelan ★",
-  CLEAN: "Segar... makasih ya ●",
-  SLEEP: "Ngantuk... bobok dulu ya ☾",
-  WAKE: "Selamat pagi... ehe ☀",
+  PET: "Purr~ ♥",
+  FEED: "Nyam~ ◆",
+  PLAY: "Ayo! ★",
+  CLEAN: "Segar~ ●",
+  SLEEP: "Zzz... ☾",
+  WAKE: "Pagi~ ☀",
 };
 
 type Bubble = { kind: "action" | "mood"; text: string };
@@ -37,24 +37,12 @@ export interface StageCapsule {
   openedAt?: string | null;
 }
 
-/** Komentar otomatis kucing SAE saat stat menyentuh batas rendah (<25) atau penuh (100). */
+/** Komentar otomatis saat stat menyentuh batas rendah (<25) atau penuh (100). */
 const STAT_BUBBLE: Record<string, { low: string; full: string }> = {
-  hunger: {
-    low: "Laper... makan yuk, pelan-pelan aja ◆",
-    full: "Kenyang banget... ehe ♥",
-  },
-  happiness: {
-    low: "Huhu... temani aku pelan-pelan ya ♥",
-    full: "Bahagiaaa! ♥♥",
-  },
-  energy: {
-    low: "Ngantuk... bobok dulu ya ☾",
-    full: "Energi penuh! Ehe ★",
-  },
-  cleanliness: {
-    low: "Bau... mandiin aku pelan-pelan ya ●",
-    full: "Wangi & segar... ehe ●",
-  },
+  hunger: { low: "Laper ◆", full: "Kenyang ♥" },
+  happiness: { low: "Temani aku ♥", full: "Senang! ♥" },
+  energy: { low: "Ngantuk ☾", full: "Penuh! ★" },
+  cleanliness: { low: "Mandi dulu ●", full: "Segar ●" },
 };
 
 function playLocalSound(src: string) {
@@ -113,12 +101,19 @@ export default function PetStage({
   actionBubbleText,
   actionReaction,
   bgTheme,
+  themeOverride,
+  ambientOn,
+  cozyMode,
+  onCycleTheme,
+  onToggleAmbient,
   catName,
   catPurpose,
   meTimeActive,
   meTimeNote,
   capsules,
+  burst,
   onCapsuleClick,
+  onInteraction,
   onCanvasAction,
   children,
 }: {
@@ -139,15 +134,32 @@ export default function PetStage({
   actionBubbleText: string | null;
   actionReaction: string | null;
   bgTheme?: string | null;
+  themeOverride?: "day" | "sunset" | "night" | null;
+  ambientOn?: boolean;
+  cozyMode?: boolean;
+  onCycleTheme?: () => void;
+  onToggleAmbient?: () => void;
   catName: string | null;
   catPurpose: string | null;
   meTimeActive: boolean;
   meTimeNote?: string | null;
   capsules: StageCapsule[];
+  /** Sinyal sesaat dari tombol aksi di luar panggung (partikel + reaksi). */
+  burst?: { action: string; seq: number } | null;
   onCapsuleClick?: (capsuleId: string) => void;
+  onInteraction?: (kind: "boop" | "zoomies" | "yarn" | "call") => void;
   onCanvasAction: (action: string, opts?: { silent?: boolean }) => void;
   children?: ReactNode;
 }) {
+  const catRef = useRef<HTMLDivElement | null>(null);
+  const sceneRef = useRef<HTMLDivElement | null>(null);
+  const yarnRef = useRef<HTMLDivElement | null>(null);
+  const yarnLastRef = useRef(0);
+  const [yarn, setYarn] = useState<{ x: number; y: number; dragging: boolean }>({
+    x: 28,
+    y: 84,
+    dragging: false,
+  });
   const [pressed, setPressed] = useState(false);
   const [rubbing, setRubbing] = useState(false);
   const [hearts, setHearts] = useState<HeartParticle[]>([]);
@@ -166,7 +178,6 @@ export default function PetStage({
   const lastBoopRef = useRef(0);
 
   const displayCatName = catName?.trim() || "Kucing SAE";
-  const plateName = displayCatName.toUpperCase();
 
   // Aksi dari server hanya dipakai bila sedang berlangsung (bukan IDLE).
   const transientAction =
@@ -238,10 +249,10 @@ export default function PetStage({
       // Kesepian ditinggal & kekenyangan didahulukan — kucing juga sedih
       // kalau dibiarkan terus, bukan cuma saat stat rendah.
       if (mood === "lonely") {
-        return { kind: "mood", text: "Kangen... temani aku pelan-pelan ya ♥" };
+        return { kind: "mood", text: "Kangen... ♥" };
       }
       if (mood === "overfull") {
-        return { kind: "mood", text: "Kenyang banget... istirahat dulu ya ◆" };
+        return { kind: "mood", text: "Kenyang~ ◆" };
       }
       // Bubble stat otomatis: rendah (<25) paling mendesak dulu, lalu penuh (100).
       const entries = (
@@ -262,9 +273,7 @@ export default function PetStage({
       if (meTimeActive) {
         return {
           kind: "mood",
-          text: meTimeNote
-            ? `Me-time... ${meTimeNote} ♥`
-            : "Me-time... santai dulu ya ♥",
+          text: meTimeNote ? `☾ ${meTimeNote}` : "☾ Me-time ♥",
         };
       }
     }
@@ -287,6 +296,37 @@ export default function PetStage({
       setHearts((prev) => prev.filter((p) => p.id !== id));
     }, 950);
   };
+
+  // Partikel langsung saat tombol aksi ditekan: kucing terasa merespons
+  // seketika, tanpa menunggu respons server.
+  useEffect(() => {
+    if (!burst) return;
+    const glyphs: Record<string, string[]> = {
+      PET: ["♥", "♥", "★"],
+      FEED: ["◆", "♥"],
+      PLAY: ["★", "★", "♥"],
+      CLEAN: ["●", "✦", "●"],
+      SLEEP: ["☾", "z"],
+      WAKE: ["☀", "♥"],
+    };
+    const list = glyphs[burst.action] ?? ["♥"];
+    const el = catRef.current;
+    const rect = el?.getBoundingClientRect();
+    if (!el || !rect?.width || !rect.height) return;
+    const particles: HeartParticle[] = list.map((glyph, i) => ({
+      id: Date.now() + Math.random() + i,
+      x: 28 + Math.random() * 44,
+      y: 22 + Math.random() * 36,
+      glyph,
+      color: ["#FF5C97", "#FF8F5E", "#A183F5"][i % 3],
+    }));
+    setHearts((prev) => [...prev.slice(-11), ...particles]);
+    const ids = new Set(particles.map((p) => p.id));
+    const t = window.setTimeout(() => {
+      setHearts((prev) => prev.filter((p) => !ids.has(p.id)));
+    }, 950);
+    return () => window.clearTimeout(t);
+  }, [burst]);
 
   const handleCatPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     try {
@@ -318,12 +358,14 @@ export default function PetStage({
         window.setTimeout(() => {
           setZoomies((cur) => (cur && cur.until <= Date.now() ? null : cur));
         }, 1300);
-        showLocalBubble("Ehehe... zoomies! ★", 1400);
+        onInteraction?.("zoomies");
+        showLocalBubble("Zoomies! ★", 1400);
         spawnHeart(e.currentTarget, e.clientX, e.clientY);
         spawnHeart(e.currentTarget, e.clientX + 8, e.clientY - 6);
       } else {
         lastBoopRef.current = now;
-        showLocalBubble("Ehe... boop! ♥");
+        onInteraction?.("boop");
+        showLocalBubble("Boop! ♥");
       }
     } else {
       playLocalSound("/assets/cat-touch.mp3");
@@ -366,12 +408,45 @@ export default function PetStage({
   const handleCatPointerCancel = () => endGesture(false);
 
   const callCat = () => {
-    showLocalBubble("Ehe... dipanggil ♥");
+    onInteraction?.("call");
+    showLocalBubble("Ehe~ ♥");
     playLocalSound("/assets/cat-meow.mp3");
     setIdleAnim({ kind: "hop", until: Date.now() + 1000 });
   };
 
-  const theme = bgTheme ?? "day";
+  // Mainan benang: geser di panggung, kucing mengikuti dengan hop/look + hati.
+  // Lepas = benang kembali ke sudut dengan transisi lembut.
+  const handleYarnDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // abaikan
+    }
+    setYarn((cur) => ({ ...cur, dragging: true }));
+  };
+  const handleYarnMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!yarn.dragging) return;
+    const rect = sceneRef.current?.getBoundingClientRect();
+    if (!rect?.width || !rect.height) return;
+    const x = Math.min(92, Math.max(8, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.min(88, Math.max(16, ((e.clientY - rect.top) / rect.height) * 100));
+    setYarn({ x, y, dragging: true });
+    const now = Date.now();
+    if (now - yarnLastRef.current > 420) {
+      yarnLastRef.current = now;
+      onInteraction?.("yarn");
+      setIdleAnim({ kind: Math.random() > 0.5 ? "hop" : "look", until: now + 1000 });
+      const cat = catRef.current;
+      const cr = cat?.getBoundingClientRect();
+      if (cat && cr?.width) {
+        spawnHeart(cat, cr.left + cr.width * 0.5, cr.top + cr.height * 0.35);
+      }
+      if (Math.random() < 0.35) playLocalSound("/assets/cat-meow.mp3");
+    }
+  };
+  const handleYarnUp = () => setYarn({ x: 28, y: 84, dragging: false });
+
+  const theme = themeOverride ?? bgTheme ?? "day";
   const themeFilter =
     theme === "night"
       ? "brightness(0.62) saturate(1.1)"
@@ -418,21 +493,100 @@ export default function PetStage({
       <div aria-hidden className="room-valance" />
 
       {/* Scene: jendela ke padang rumput + foto SAE + kucing SAE */}
-      <div className="room-window-glass relative w-full h-[350px] sm:h-[460px] lg:h-[520px]">
+      <div
+        ref={sceneRef}
+        className={`room-window-glass relative w-full h-[330px] sm:h-[430px] lg:h-[480px] ${
+          cozyMode ? "cozy-scene" : ""
+        }`}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/assets/background.jpg"
-          alt="Padang rumput pixel dengan langit biru dan awan"
+          alt="Padang rumput pixel"
           draggable={false}
-          className="pixel-img absolute inset-0 w-full h-full object-cover select-none"
+          className="pixel-img absolute inset-0 w-full h-full object-cover select-none transition-[filter] duration-700"
           style={{ objectPosition: "50% 62%", filter: themeFilter }}
         />
         {themeOverlay && (
           <div
             aria-hidden
-            className={`absolute inset-0 pointer-events-none ${themeOverlay}`}
+            className={`absolute inset-0 pointer-events-none transition-colors duration-700 ${themeOverlay}`}
           />
         )}
+
+        {/* Suasana & hujan lembut — ikon saja, tanpa teks */}
+        <div className="absolute top-2.5 right-2.5 z-30 flex gap-1.5">
+          <button
+            type="button"
+            onClick={onCycleTheme}
+            title="Ganti suasana"
+            aria-label="Ganti suasana"
+            className="pixel-btn w-8 h-8 flex items-center justify-center bg-white/90 text-[#8C5834] font-pixel text-xs leading-none"
+          >
+            {theme === "day" ? "☀" : theme === "sunset" ? "◐" : "☾"}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleAmbient}
+            aria-pressed={ambientOn}
+            title={ambientOn ? "Matikan hujan" : "Suara hujan"}
+            aria-label={ambientOn ? "Matikan hujan" : "Suara hujan"}
+            className={`pixel-btn w-8 h-8 flex items-center justify-center font-pixel text-xs leading-none ${
+              ambientOn ? "bg-[#5B82C9] text-white" : "bg-white/90 text-[#5B82C9]"
+            }`}
+          >
+            ♧
+          </button>
+        </div>
+
+        {/* Lampu hangat & kunang-kunang saat malam */}
+        {theme === "night" && (
+          <>
+            <div aria-hidden className="cozy-lamp absolute left-3 bottom-3 z-20" />
+            {[
+              { left: "24%", top: "26%", delay: "0s" },
+              { left: "68%", top: "20%", delay: "1.4s" },
+              { left: "80%", top: "52%", delay: "2.1s" },
+            ].map((f, i) => (
+              <span
+                key={i}
+                aria-hidden
+                className="idle-float font-pixel absolute z-10 text-xs text-[#F6C667] pointer-events-none"
+                style={{ left: f.left, top: f.top, animationDelay: f.delay }}
+              >
+                ✦
+              </span>
+            ))}
+          </>
+        )}
+
+        {/* Mainan benang: geser untuk mengajak kucing bermain */}
+        <div
+          ref={yarnRef}
+          role="button"
+          tabIndex={0}
+          aria-label="Main benang"
+          title="Main benang"
+          onPointerDown={handleYarnDown}
+          onPointerMove={handleYarnMove}
+          onPointerUp={handleYarnUp}
+          onPointerCancel={handleYarnUp}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              const until = Date.now() + 1200;
+              setZoomies({ until });
+              showLocalBubble("Zoomies! ★", 1400);
+              playLocalSound("/assets/cat-meow.mp3");
+            }
+          }}
+          className={`absolute z-30 w-7 h-7 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing font-pixel text-sm text-[#FF5C97] bg-[#FFF8EC] border-2 border-[#33263A] shadow-[2px_2px_0_#33263A] ${
+            yarn.dragging ? "" : "transition-[left,top] duration-500 ease-out"
+          }`}
+          style={{ left: `${yarn.x}%`, top: `${yarn.y}%` }}
+        >
+          ●
+        </div>
 
         {/* Foto SAE di pojok kiri atas — bisa diklik untuk mengelus lewat foto */}
         <div className="absolute top-3 left-3 z-[5] w-14 sm:w-24 lg:w-28">
@@ -460,30 +614,11 @@ export default function PetStage({
           </div>
         </div>
 
-        {/* Hiasan hati & bintang melayang pelan */}
-        <span
-          aria-hidden
-          className={`font-pixel pixel-drift absolute z-10 left-[26%] top-[34%] text-xl pointer-events-none ${
-            mood === "happy" && !sleeping ? "text-[#FF5C97]" : "text-[#A183F5]/70"
-          }`}
-        >
-          ♥
-        </span>
-        <span
-          aria-hidden
-          className="font-pixel pixel-drift absolute z-10 right-[24%] top-[26%] text-[#FF8F5E] text-xs pointer-events-none"
-          style={{ animationDelay: "0.9s" }}
-        >
-          ★
-        </span>
-
-        {/* Partikel ambien melayang pelan di seluruh panggung */}
+        {/* Partikel ambien melayang pelan di panggung */}
         {[
-          { glyph: "♥", left: "16%", top: "46%", color: "#FF5C97", delay: "0s", dur: "4.2s" },
-          { glyph: "★", left: "32%", top: "22%", color: "#F6A85C", delay: "1.1s", dur: "5s" },
-          { glyph: "♥", left: "70%", top: "40%", color: "#A183F5", delay: "0.6s", dur: "4.6s" },
-          { glyph: "●", left: "82%", top: "58%", color: "#54D199", delay: "1.8s", dur: "5.4s" },
-          { glyph: "★", left: "64%", top: "66%", color: "#FF8F5E", delay: "2.4s", dur: "4.8s" },
+          { glyph: "♥", left: "20%", top: "44%", color: "#FF5C97", delay: "0s", dur: "4.2s" },
+          { glyph: "★", left: "72%", top: "28%", color: "#F6A85C", delay: "1.1s", dur: "5s" },
+          { glyph: "♥", left: "78%", top: "62%", color: "#A183F5", delay: "0.6s", dur: "4.6s" },
         ].map((p, i) => (
           <span
             key={i}
@@ -513,11 +648,10 @@ export default function PetStage({
             </div>
           )}
           <div
+            ref={catRef}
             role="button"
             tabIndex={0}
-            title={`Elus & pencet ${displayCatName} — geser untuk mengelus ♥${
-              catPurpose ? ` — ${catPurpose}` : ""
-            }`}
+            title={`Elus ${displayCatName}${catPurpose ? ` · ${catPurpose}` : ""}`}
             aria-label={`Elus dan pencet ${displayCatName}`}
             onPointerDown={handleCatPointerDown}
             onPointerMove={handleCatPointerMove}
@@ -583,25 +717,12 @@ export default function PetStage({
           <button
             type="button"
             onClick={callCat}
-            title={`Panggil ${displayCatName} ♥`}
+            title={`Panggil ${displayCatName}${nickname ? ` · “${nickname}”` : ""} ♥`}
             aria-label={`Panggil kucing ${displayCatName}`}
-            className="font-pixel text-center text-[8px] sm:text-[9px] leading-relaxed bg-white/90 border-2 border-[#33263A] shadow-[3px_3px_0_#33263A] px-2 py-1.5 mt-1 w-fit max-w-[190px] sm:max-w-[220px] line-clamp-2 break-words mx-auto block cursor-pointer active:translate-y-0.5"
+            className="font-pixel text-center text-[9px] sm:text-[10px] leading-relaxed bg-white/90 border-2 border-[#33263A] shadow-[3px_3px_0_#33263A] px-3 py-1 mt-1 max-w-[190px] sm:max-w-[220px] truncate mx-auto block cursor-pointer active:translate-y-0.5"
           >
-            {plateName} · {CAT_EXPRESSION_LABEL[expression]} · PUNYAMU ♥
+            {displayCatName} ♥
           </button>
-          {meTimeActive && (
-            <p
-              className="font-pixel-body text-center text-sm leading-tight text-[#8A63EF] bg-[#EDE9FF]/90 border-2 border-[#8A63EF] px-2 py-0.5 mt-1 w-fit max-w-[190px] sm:max-w-[220px] line-clamp-1 mx-auto"
-              title={meTimeNote ?? undefined}
-            >
-              ☾ {meTimeNote ?? "Lagi me-time"} ♥
-            </p>
-          )}
-          {catPurpose && (
-            <p className="font-pixel-body text-center text-base leading-none bg-white/80 border-2 border-[#33263A] px-2 py-0.5 mt-1 w-fit max-w-[190px] sm:max-w-[220px] line-clamp-1 mx-auto">
-              “{catPurpose}”
-            </p>
-          )}
         </div>
 
         {/* Rak botol pesan berjangka di pojok kanan bawah panggung */}
@@ -656,28 +777,23 @@ export default function PetStage({
               )}
             </div>
             <div aria-hidden className="room-shelf-plank" />
-            {capsules.some((c) => c.locked) && (
-              <p className="font-pixel-body text-center text-[11px] sm:text-sm leading-none text-white bg-[#2B2118]/60 border border-[#2B2118]/40 px-2 py-1 mt-1.5 w-fit mx-auto">
-                {nextCapsuleDays !== null
-                  ? `botol berikutnya: ${nextCapsuleDays} hari lagi ♥`
-                  : "botol berikutnya: sebentar lagi ♥"}
+            {capsules.some((c) => c.locked) && nextCapsuleDays !== null && (
+              <p className="font-pixel-body text-center text-sm leading-none text-white bg-[#2B2118]/60 border border-[#2B2118]/40 px-2 py-0.5 mt-1 w-fit mx-auto">
+                ◈ {nextCapsuleDays}h
               </p>
             )}
           </div>
         )}
       </div>
 
-      {/* Ambang jendela & papan nama yang digantung */}
+      {/* Ambang jendela & papan nama ringkas */}
       <div aria-hidden className="room-sill" />
-      <div className="px-2 pb-1 pt-2 text-center">
-        <div className="room-tag inline-block px-3 sm:px-5 py-1.5 sm:py-2 bg-[#FFF8EC]">
-          <p className="font-pixel text-[9px] sm:text-[11px] leading-relaxed text-[#33263A]">
-            {plateName} <span className="text-[#EE6B98]">♥</span> {stageLabel.toUpperCase()}
-          </p>
-          <p className="font-pixel-body text-base sm:text-lg leading-none text-[#7D677C] mt-0.5">
-            Level {level} ★ {daysTogether.toLocaleString("id-ID")} hari bersama
-            {nickname ? ` ★ “${nickname}”` : ""}
-          </p>
+      <div className="px-2 pb-0.5 pt-1.5 text-center">
+        <div className="room-tag inline-flex items-center gap-2 px-3 py-1 bg-[#FFF8EC]">
+          <span className="font-pixel text-[9px] leading-none text-[#B83E69]">LV {level}</span>
+          <span className="font-pixel-body text-base sm:text-lg leading-none text-[#7D677C]">
+            {daysTogether.toLocaleString("id-ID")}h · {stageLabel.toUpperCase()}
+          </span>
         </div>
       </div>
 

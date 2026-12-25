@@ -24,6 +24,25 @@ body {
   overscroll-behavior-y: none;
 }
 
+/* Minimalis pixel: sudut selalu tegas, tanpa radius bawaan browser */
+button,
+input,
+select,
+textarea {
+  border-radius: 0;
+}
+
+/* Target sentuh yang nyaman di HP (tanpa menambah teks) */
+@media (max-width: 640px) {
+  .pixel-btn,
+  .room-door {
+    min-height: 40px;
+  }
+  .care-key {
+    min-height: 62px;
+  }
+}
+
 /* Scrollbar pixel (kotak tegas, tanpa radius) */
 ::-webkit-scrollbar {
   width: 10px;
@@ -40,33 +59,6 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #ff7bab;
-}
-
-/* Ripple effect untuk tombol */
-.btn-ripple {
-  position: relative;
-  overflow: hidden;
-}
-.btn-ripple::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 0;
-  height: 0;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.45);
-  transform: translate(-50%, -50%) scale(0);
-  transition: transform 0.6s ease-out;
-}
-.btn-ripple:active::after {
-  transform: translate(-50%, -50%) scale(2.2);
-  transition: transform 0s;
-}
-
-/* Glow pastel untuk aksen */
-.glow-soft {
-  box-shadow: 0 0 24px rgba(255, 92, 151, 0.35);
 }
 
 /* Marionette bounce untuk modal celebrasi */
@@ -103,20 +95,6 @@ body {
 }
 .float-heart {
   animation: float-heart 2.2s ease-out forwards;
-}
-
-/* Gentle idle breathing untuk status card */
-@keyframes breathe-soft {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.015);
-  }
-}
-.breathe-soft {
-  animation: breathe-soft 3.2s ease-in-out infinite;
 }
 
 /* ============================================================
@@ -171,21 +149,21 @@ body {
   border: 3px solid #33263a;
   border-radius: 0;
   box-shadow:
-    inset -4px -4px 0 rgba(0, 0, 0, 0.18),
-    inset 4px 4px 0 rgba(255, 255, 255, 0.4),
-    0 5px 0 #33263a;
-  transition: transform 60ms steps(2), box-shadow 60ms steps(2);
+    inset -3px -3px 0 rgba(0, 0, 0, 0.14),
+    inset 3px 3px 0 rgba(255, 255, 255, 0.32),
+    0 3px 0 #33263a;
+  transition: transform 70ms steps(2), box-shadow 70ms steps(2), filter 150ms ease;
   -webkit-tap-highlight-color: transparent;
 }
 .pixel-btn:hover:not(:disabled) {
   filter: brightness(1.06);
 }
 .pixel-btn:active:not(:disabled) {
-  transform: translateY(4px);
+  transform: translateY(3px);
   box-shadow:
-    inset -4px -4px 0 rgba(0, 0, 0, 0.18),
-    inset 4px 4px 0 rgba(255, 255, 255, 0.4),
-    0 1px 0 #33263a;
+    inset -3px -3px 0 rgba(0, 0, 0, 0.14),
+    inset 3px 3px 0 rgba(255, 255, 255, 0.32),
+    0 0 0 #33263a;
 }
 .pixel-btn:disabled {
   opacity: 0.65;
@@ -242,7 +220,6 @@ body {
 
 /* Kotak error pixel */
 .pixel-error {
-  border: 3px solid #9b1c31;
   border: 3px solid #9b1c31;
   border-radius: 0;
   background: #ffe5e5;
@@ -462,7 +439,9 @@ body {
   .anim-gesture-pop,
   .capsule-shine,
   .idle-float,
-  .idle-zzz {
+  .idle-zzz,
+  .stat-low,
+  .animate-toast-in {
     animation: none;
   }
 }
@@ -533,9 +512,7 @@ body {
   border: 4px solid var(--ink);
   border-radius: 0;
   background: var(--wall);
-  box-shadow:
-    inset 0 0 0 4px rgba(255, 255, 255, 0.35),
-    10px 10px 0 var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
 }
 
 /* Papan nama kayu di atas ruangan */
@@ -594,14 +571,11 @@ body {
 
 /* Jendela panggung: bingkai kayu + tirai atas + ambang jendela */
 .room-window {
-  border: 4px solid var(--ink);
+  border: 3px solid var(--ink);
   border-radius: 0;
   background: var(--wood);
-  padding: 6px;
-  box-shadow:
-    inset 3px 3px 0 var(--wood-light),
-    inset -3px -3px 0 var(--wood-dark),
-    6px 6px 0 var(--ink);
+  padding: 4px;
+  box-shadow: 4px 4px 0 var(--ink);
 }
 .room-window-glass {
   position: relative;
@@ -632,11 +606,11 @@ body {
 }
 /* Ambang jendela (tempat pot / rak mini) */
 .room-sill {
-  height: 12px;
-  margin: 6px -6px -6px;
+  height: 10px;
+  margin: 4px -4px -4px;
   background-color: var(--wood-dark);
   border-top: 3px solid var(--ink);
-  box-shadow: inset 0 3px 0 var(--wood-light);
+  box-shadow: inset 0 2px 0 var(--wood-light);
 }
 
 /* Catatan tempel / sticky note di dinding */
@@ -645,32 +619,13 @@ body {
   border: 3px solid var(--ink);
   border-radius: 0;
   background: #fff9e6;
-  box-shadow:
-    inset -4px -4px 0 rgba(226, 200, 148, 0.45),
-    5px 5px 0 var(--ink);
-}
-.room-note::before {
-  content: "";
-  position: absolute;
-  top: -7px;
-  left: 50%;
-  transform: translateX(-50%) rotate(-4deg);
-  width: 42px;
-  height: 12px;
-  background: rgba(246, 198, 103, 0.8);
-  border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
 }
 .room-note--lilac {
   background: #f1ecff;
-  box-shadow:
-    inset -4px -4px 0 rgba(166, 148, 224, 0.28),
-    5px 5px 0 var(--ink);
 }
 .room-note--rose {
   background: #fff0f4;
-  box-shadow:
-    inset -4px -4px 0 rgba(238, 107, 152, 0.2),
-    5px 5px 0 var(--ink);
 }
 
 /* Rak kayu bertingkat untuk botol pesan & dekorasi */
@@ -703,21 +658,21 @@ body {
   border-radius: 0;
   color: #fffdf8;
   box-shadow:
-    inset -4px -4px 0 rgba(51, 38, 58, 0.24),
-    inset 4px 4px 0 rgba(255, 255, 255, 0.3),
-    0 5px 0 var(--ink);
-  transition: transform 60ms steps(2), box-shadow 60ms steps(2);
+    inset -3px -3px 0 rgba(51, 38, 58, 0.2),
+    inset 3px 3px 0 rgba(255, 255, 255, 0.28),
+    0 3px 0 var(--ink);
+  transition: transform 70ms steps(2), box-shadow 70ms steps(2), filter 150ms ease;
   -webkit-tap-highlight-color: transparent;
 }
 .care-key:hover:not(:disabled) {
   filter: brightness(1.05);
 }
 .care-key:active:not(:disabled) {
-  transform: translateY(4px);
+  transform: translateY(3px);
   box-shadow:
-    inset -4px -4px 0 rgba(51, 38, 58, 0.24),
-    inset 4px 4px 0 rgba(255, 255, 255, 0.3),
-    0 1px 0 var(--ink);
+    inset -3px -3px 0 rgba(51, 38, 58, 0.2),
+    inset 3px 3px 0 rgba(255, 255, 255, 0.28),
+    0 0 0 var(--ink);
 }
 .care-key:disabled {
   background: #e8ded4 !important;
@@ -729,12 +684,27 @@ body {
   outline: 3px solid var(--lilac);
   outline-offset: 2px;
 }
+.care-key--active {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 255, 255, 0.85),
+    0 0 0 var(--ink);
+}
 .care-tray {
-  border: 4px solid var(--ink);
+  border: 3px solid var(--ink);
   border-radius: 0;
   background-color: var(--wood-dark);
-  background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 34px, transparent 34px 68px);
-  box-shadow: inset 0 4px 0 var(--wood-light), 6px 6px 0 var(--ink);
+  background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0 34px, transparent 34px 68px);
+  box-shadow: inset 0 3px 0 var(--wood-light), 4px 4px 0 var(--ink);
+}
+
+/* Navigasi geser di HP tanpa scrollbar yang mengganggu */
+.room-nav {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.room-nav::-webkit-scrollbar {
+  display: none;
 }
 
 /* LED indikator kecil */
@@ -774,11 +744,277 @@ body {
   box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.35);
 }
 
+@keyframes stat-warn {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.stat-low {
+  animation: stat-warn 1.6s steps(2) infinite;
+}
+
 /* Hindi fokus berlebihan pada font pixel: label kecil tetap terbaca */
 .pixel-micro {
   font-family: var(--font-pixel), "Press Start 2P", "Courier New", monospace;
   font-size: 8px;
   line-height: 1.65;
   letter-spacing: 0.02em;
+}
+
+/* ============================================================
+   COZY MODE — lampu hangat, suasana malam & toast lembut
+   ============================================================ */
+.cozy-scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  background: radial-gradient(circle at 12% 88%, rgba(246, 198, 103, 0.2), transparent 45%);
+}
+.cozy-lamp {
+  width: 18px;
+  height: 24px;
+  background: #f6c667;
+  border: 3px solid var(--ink);
+  box-shadow:
+    0 0 18px 6px rgba(246, 198, 103, 0.5),
+    3px 3px 0 var(--ink);
+}
+.cozy-lamp::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: -3px;
+  width: 24px;
+  height: 4px;
+  background: var(--wood-dark);
+  border: 2px solid var(--ink);
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.animate-toast-in {
+  animation: toast-in 220ms ease-out both;
+}
+
+/* ============================================================
+   BUKU CATATAN — panduan interaktif berbentuk buku cap pixel
+   ============================================================ */
+.guide-book {
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: #fff9e6;
+  box-shadow: 5px 5px 0 var(--ink);
+  position: relative;
+  overflow: hidden;
+}
+.guide-book::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 3px;
+  background: repeating-linear-gradient(180deg, var(--rose) 0 6px, transparent 6px 14px);
+  opacity: 0.75;
+  pointer-events: none;
+}
+.guide-book::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, transparent 0 23px, rgba(184, 122, 75, 0.13) 23px 24px);
+}
+.guide-book > * {
+  position: relative;
+  z-index: 1;
+}
+.guide-tab {
+  border: 3px solid var(--ink);
+  border-bottom: 0;
+  background: #f3dfc5;
+  color: var(--ink-soft);
+  box-shadow: 2px -2px 0 rgba(255, 255, 255, 0.5);
+  transition: transform 100ms steps(2), background 150ms ease;
+}
+.guide-tab:hover {
+  background: #ffe9d0;
+}
+.guide-tab[data-active="true"] {
+  background: #fff9e6;
+  color: var(--rose-deep);
+  transform: translateY(-2px);
+}
+.guide-page {
+  border-top: 3px solid var(--ink);
+  background: #fff9e6;
+  min-height: 260px;
+}
+.guide-spread {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+@media (min-width: 640px) {
+  .guide-spread {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}
+.guide-diagram {
+  border: 3px dashed #d69d6d;
+  background: #fff3e2;
+}
+.guide-hotspot {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--ink);
+  background: #fff8ec;
+  color: var(--rose-deep);
+  font-family: var(--font-pixel), monospace;
+  font-size: 11px;
+  line-height: 1;
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.guide-hotspot:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.guide-sticker {
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 3px solid var(--ink);
+  background: #fff8ec;
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 70ms steps(2), box-shadow 70ms steps(2);
+  -webkit-tap-highlight-color: transparent;
+}
+.guide-sticker:hover {
+  transform: translate(-1px, -1px);
+}
+.guide-sticker:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+.guide-sticker--on {
+  background: #ffe4ee;
+}
+.guide-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 2px solid var(--ink);
+  background: #fff8ec;
+  padding: 6px 9px;
+  font-family: var(--font-pixel-body), monospace;
+  font-size: 16px;
+  line-height: 1;
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+}
+.guide-chip:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.guide-key {
+  border: 2px solid var(--ink);
+  border-bottom-width: 4px;
+  background: #fff8ec;
+  padding: 4px 7px;
+  font-family: var(--font-pixel), monospace;
+  font-size: 8px;
+  line-height: 1;
+}
+.guide-bottle {
+  width: 46px;
+  height: 66px;
+  border: 3px solid var(--ink);
+  background: #aed6f1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--rose-deep);
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 250ms ease, background 250ms ease;
+}
+.guide-bottle::before {
+  content: "";
+  position: absolute;
+  margin-top: -82px;
+  width: 12px;
+  height: 8px;
+  background: #7fb3d5;
+  border: 2px solid var(--ink);
+}
+.guide-bottle--open {
+  background: #ffc9de;
+  transform: rotate(-6deg) translateY(-6px);
+}
+.guide-box {
+  border: 3px solid var(--ink);
+  background: #fff3e2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  padding-top: 6px;
+}
+.guide-swatch {
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 3px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+  font-family: var(--font-pixel), monospace;
+  color: var(--ink);
+}
+.guide-swatch.day { background: #ffe9a8; }
+.guide-swatch.sunset { background: #ffc49b; }
+.guide-swatch.night { background: #d7d0f5; }
+.guide-swatch[data-active="true"] {
+  outline: 3px solid var(--rose);
+  outline-offset: 2px;
+}
+.guide-stamp {
+  min-height: 58px;
+  border: 2px dashed #d69d6d;
+  background: #fff3e2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #b8a79c;
+}
+.guide-stamp--on {
+  border-style: solid;
+  border-color: var(--rose-deep);
+  background: #fff0f6;
+  color: var(--rose-deep);
+  box-shadow: 2px 2px 0 rgba(184, 62, 105, 0.35);
+  animation: pop-in 0.35s ease-out both;
 }
 

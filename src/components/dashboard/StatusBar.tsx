@@ -19,7 +19,7 @@ function PixelSegments({ value, color }: { value: number; color: string }) {
       {Array.from({ length: 10 }).map((_, i) => (
         <div
           key={i}
-          className="h-3.5 flex-1 border-2 border-[#33263A]"
+          className="h-3 flex-1 border-2 border-[#33263A] transition-colors duration-300"
           style={{
             backgroundColor: i < filled ? color : "#F4E4D8",
             boxShadow: i < filled ? "inset -2px -2px 0 rgba(0,0,0,0.18), inset 2px 2px 0 rgba(255,255,255,0.35)" : "inset 2px 2px 0 rgba(140,88,52,0.14)",
@@ -30,14 +30,15 @@ function PixelSegments({ value, color }: { value: number; color: string }) {
   );
 }
 
+/** Mood ringkas — perasaan lembut tampil di bubble kucing, bukan di sini. */
 const MOOD_LABEL: Record<string, { label: string; color: string }> = {
   happy: { label: "SENANG ♥", color: "#B83E69" },
   calm: { label: "TENANG", color: "#7D677C" },
   hungry: { label: "LAPAR ◆", color: "#D96B36" },
   sad: { label: "SEDIH ☂", color: "#3C7FA8" },
-  lonely: { label: "KANGEN... TEMANI PELAN-PELAN ♥", color: "#3C7FA8" },
-  overfull: { label: "KENYANG BANGET ◆ ISTIRAHAT DULU", color: "#D96B36" },
-  dirty: { label: "BAU... KOTOR, BUTUH MANDI ●", color: "#2F9A70" },
+  lonely: { label: "KANGEN ♥", color: "#3C7FA8" },
+  overfull: { label: "KENYANG ◆", color: "#D96B36" },
+  dirty: { label: "KOTOR ●", color: "#2F9A70" },
   tired: { label: "CAPEK ☾", color: "#7B68C9" },
   sleeping: { label: "TIDUR ☾", color: "#7B68C9" },
 };
@@ -48,35 +49,15 @@ export default function StatusBar({
   variant = "grid",
 }: {
   status: PetStatus;
-  /** Mood kucing saat ini (termasuk kesepian & kekenyangan). */
   mood?: string;
-  /** `rail` = deret vertikal di samping jendela; `grid` = 4 kolom standar. */
   variant?: "grid" | "rail";
 }) {
   const moodMeta = mood ? MOOD_LABEL[mood] : undefined;
   const rail = variant === "rail";
 
   return (
-    <div className={rail ? "space-y-2.5" : "space-y-3"}>
-      {moodMeta && (
-        <div
-          role="status"
-          className={`border-[3px] border-[#33263A] bg-[#FFF8EC] shadow-[4px_4px_0_#33263A] ${
-            rail ? "px-2.5 py-2 text-left" : "px-3 py-2 text-center"
-          }`}
-        >
-          <span className="font-pixel-body text-base leading-none text-[#7D677C] block">
-            MOOD KUCING
-          </span>
-          <span
-            className="font-pixel text-[8px] leading-relaxed block mt-1"
-            style={{ color: moodMeta.color }}
-          >
-            {moodMeta.label}
-          </span>
-        </div>
-      )}
-      <div className={rail ? "space-y-2" : "grid grid-cols-2 md:grid-cols-4 gap-3"}>
+    <div className={rail ? "space-y-2" : "space-y-2"}>
+      <div className={rail ? "space-y-2" : "grid grid-cols-2 md:grid-cols-4 gap-2"}>
         {STATUS_ORDER.map((key) => {
           const meta = STATUS_META[key];
           const value = status[key];
@@ -87,14 +68,14 @@ export default function StatusBar({
             <div
               key={key}
               className={`bg-[#FFF8EC] border-[3px] border-[#33263A] shadow-[4px_4px_0_#33263A] min-w-0 ${
-                rail ? "p-2.5" : "p-2.5 sm:p-3"
+                rail ? "p-2" : "p-2 sm:p-2.5"
               }`}
             >
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="font-pixel-body text-lg sm:text-xl leading-none text-[#7D677C]">
+              <div className="flex items-center justify-between mb-1">
+                <span className="font-pixel-body text-lg sm:text-xl leading-none text-[#7D677C] truncate">
                   <span style={{ color }}>{STATUS_GLYPH[key]}</span> {meta.label}
                 </span>
-                <span className="font-pixel text-[10px]" style={{ color }}>
+                <span className={`font-pixel text-[10px] flex-none ${low ? "stat-low" : ""}`} style={{ color }}>
                   {value}
                 </span>
               </div>
@@ -103,6 +84,17 @@ export default function StatusBar({
           );
         })}
       </div>
+      {moodMeta && (
+        <div className="flex justify-end">
+          <span
+            role="status"
+            className="font-pixel text-[8px] leading-none px-2.5 py-1.5 border-2 border-[#33263A] bg-[#FFF8EC] shadow-[2px_2px_0_#33263A]"
+            style={{ color: moodMeta.color }}
+          >
+            {moodMeta.label}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

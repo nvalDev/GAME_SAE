@@ -133,23 +133,23 @@ export default function CustomizePanel({
   };
 
   return (
-    <section className="pixel-card p-5 sm:p-6 animate-fade-in-up" aria-label="Kustomisasi">
-      <h3 className="font-pixel text-[11px] sm:text-xs text-[#D94F7C] leading-relaxed mb-1.5">
-        ★ KUSTOMISASI ★
-      </h3>
-      <p className="font-pixel-body text-xl text-[#8A6F80] leading-tight mb-5">
-        Di sini kamu bisa ganti nama kucingmu, foto kucing per emosi, dan foto
-        profilmu sendiri ♥
-      </p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#33263A]/50 p-3">
+    <section className="pixel-panel w-full max-w-xl max-h-[90vh] overflow-y-auto p-3 sm:p-4 animate-fade-in-up" aria-label="Kustomisasi" role="dialog" aria-modal="true">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h3 className="font-pixel text-[10px] text-[#D94F7C] leading-relaxed">
+          ★ KUSTOMISASI
+        </h3>
+        <button type="button" onClick={onCancel} aria-label="Tutup kustomisasi" className="pixel-btn bg-white text-[#8A6F80] font-pixel text-[9px] w-8 h-8 leading-none">✕</button>
+      </div>
 
       {/* Nama */}
-      <div className="grid sm:grid-cols-2 gap-5">
+      <div className="grid sm:grid-cols-2 gap-3">
         <div>
           <label
             htmlFor="rename-name"
-            className="font-pixel block text-[9px] sm:text-[10px] text-[#8A6F80] mb-2.5 leading-relaxed"
+            className="pixel-micro text-[#8A6F80] block mb-1.5"
           >
-            ♥ NAMA KUCING (MAKS 20 KARAKTER)
+            ♥ NAMA
           </label>
           <input
             id="rename-name"
@@ -163,9 +163,9 @@ export default function CustomizePanel({
         <div>
           <label
             htmlFor="rename-nickname"
-            className="font-pixel block text-[9px] sm:text-[10px] text-[#8A6F80] mb-2.5 leading-relaxed"
+            className="pixel-micro text-[#8A6F80] block mb-1.5"
           >
-            ★ TUJUAN KUCING (MAKS 40 KARAKTER)
+            ★ TUJUAN
           </label>
           <input
             id="rename-nickname"
@@ -204,16 +204,10 @@ export default function CustomizePanel({
 
       {/* Foto kucing per emosi */}
       <div className="mt-6 pt-5 border-t-[3px] border-dashed border-[#FFC9DE]">
-        <p className="font-pixel text-[9px] sm:text-[10px] text-[#8A6F80] mb-1.5 leading-relaxed">
-          ◆ FOTO KUCINGMU PER EMOSI — KLIK THUMBNAIL UNTUK MENGGANTI
+        <p className="pixel-micro text-[#8A6F80] mb-2">
+          ◆ FOTO PER EMOSI
         </p>
-        <p className="font-pixel-body text-lg text-[#B08CA0] leading-tight mb-4">
-          Foto otomatis dipotong kotak. Ganti ekspresi mana pun sesuai seleramu ♥
-        </p>
-        <div className="mb-4">
-            <p className="font-pixel-body text-xl leading-none text-[#33263A] mb-2">
-              Kucing {WHO_LABEL[effectiveWho]}
-            </p>
+        <div className="mb-3">
             <div className="grid grid-cols-4 gap-2 sm:gap-3">
               {NOTE_EMOTIONS.map((e) => {
                 const meta = EMOTION_META[e];
@@ -252,11 +246,8 @@ export default function CustomizePanel({
 
       {/* Foto profil orang tua kucing */}
       <div className="mt-2 pt-5 border-t-[3px] border-dashed border-[#FFC9DE]">
-        <p className="font-pixel text-[9px] sm:text-[10px] text-[#8A6F80] mb-1.5 leading-relaxed">
-          ♥ FOTO PROFILMU (ORANG TUA KUCING) — KLIK UNTUK MENGGANTI
-        </p>
-        <p className="font-pixel-body text-lg text-[#B08CA0] leading-tight mb-4">
-          Tampil di chip foto panggung & kartu progress. Dipotong kotak fokus tengah.
+        <p className="pixel-micro text-[#8A6F80] mb-2">
+          ♥ FOTO PROFIL
         </p>
         <div className="flex flex-wrap gap-3">
           <button
@@ -274,9 +265,7 @@ export default function CustomizePanel({
               className="pixel-img block w-full aspect-square object-cover"
             />
             <span className="font-pixel-body block text-base leading-none text-white bg-[#FF5C97] py-1">
-              {uploadingKey === `photo-${effectiveWho}`
-                ? "MEMUAT..."
-                : `★ ${WHO_LABEL[effectiveWho]} — GANTI`}
+              {uploadingKey === `photo-${effectiveWho}` ? "..." : `★ GANTI`}
             </span>
           </button>
         </div>
@@ -289,9 +278,10 @@ export default function CustomizePanel({
       )}
       {uploadDone && (
         <div className="mt-5 border-[3px] border-[#2BB87E] bg-[#E2F8EE] shadow-[4px_4px_0_#2BB87E] px-4 py-2.5 font-pixel-body text-xl leading-tight text-[#14532d]">
-          ♥ Foto tersimpan! Langsung berubah di panggung tanpa muat ulang ♥
+          ♥ Tersimpan
         </div>
       )}
     </section>
+    </div>
   );
 }

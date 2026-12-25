@@ -13,20 +13,20 @@ export interface ActivityLog {
   user?: { id: string; name: string | null } | null;
 }
 
-const ACTION_META: Record<string, { glyph: string; text: (actor: string) => string }> = {
-  PET: { glyph: "♥", text: (actor) => `${actor} baru saja mengelus kucingnya ♥` },
-  FEED: { glyph: "◆", text: (actor) => `${actor} baru saja memberi makan kucingnya ♥` },
-  PLAY: { glyph: "★", text: (actor) => `${actor} baru saja bermain bareng kucingnya ♥` },
-  CLEAN: { glyph: "●", text: (actor) => `${actor} baru saja memandikan kucingnya ♥` },
-  SLEEP: { glyph: "☾", text: (actor) => `${actor} baru saja menidurkan kucingnya ♥` },
-  WAKE: { glyph: "☀", text: (actor) => `${actor} baru saja menghangatkan kucingnya ♥` },
-  LOVE_NOTE: { glyph: "♥", text: (actor) => `${actor} menulis catatan kecil` },
-  TIME_CAPSULE: { glyph: "♥", text: (actor) => `${actor} menyimpan botol pesan buat dirinya di masa depan ♥` },
+const ACTION_META: Record<string, { glyph: string; text: () => string }> = {
+  PET: { glyph: "♥", text: () => "Elus" },
+  FEED: { glyph: "◆", text: () => "Makan" },
+  PLAY: { glyph: "★", text: () => "Main" },
+  CLEAN: { glyph: "●", text: () => "Mandi" },
+  SLEEP: { glyph: "☾", text: () => "Tidur" },
+  WAKE: { glyph: "☀", text: () => "Bangun" },
+  LOVE_NOTE: { glyph: "♡", text: () => "Catatan" },
+  TIME_CAPSULE: { glyph: "◈", text: () => "Botol" },
 };
 
-export function formatActivity(action: string, actorName: string | null): string {
+export function formatActivity(action: string, _actorName: string | null): string {
   const meta = ACTION_META[action] ?? ACTION_META.PET;
-  return meta.text(actorName ?? "SAE");
+  return `${meta.glyph} ${meta.text()}`;
 }
 
 /** Waktu relatif ringkas untuk baris log ("baru saja", "5 mnt lalu", ...). */
@@ -74,17 +74,15 @@ export default function ActivityLog({ logs }: { logs: ActivityLog[] }) {
 
   return (
     <div className="pixel-card p-5 animate-fade-in-up h-full flex flex-col">
-      <h3 className="font-pixel text-[10px] sm:text-xs text-[#D94F7C] mb-4 leading-relaxed">
-        ◆ LIVE ACTIVITY LOG
+      <h3 className="font-pixel text-[9px] text-[#D94F7C] mb-2.5 leading-relaxed">
+        ◆ AKTIVITAS
       </h3>
       <div
         ref={listRef}
-        className="max-h-56 lg:max-h-none lg:flex-1 overflow-y-auto overscroll-contain space-y-2 pr-1"
+        className="max-h-56 lg:max-h-none lg:flex-1 overflow-y-auto overscroll-contain space-y-1.5 pr-1"
       >
         {logs.length === 0 && (
-          <p className="font-pixel-body text-xl text-[#B08CA0]">
-            Belum ada aktivitas. Yuk elus kucingnya! ♥
-          </p>
+          <p className="font-pixel-body text-xl text-[#B08CA0]">♥</p>
         )}
         {logs.map((log, idx) => {
           const createdMs = new Date(log.createdAt).getTime();
@@ -108,11 +106,6 @@ export default function ActivityLog({ logs }: { logs: ActivityLog[] }) {
                 )}
               </span>
               <span className="flex-none text-right">
-                {isNew && (
-                  <span className="block font-pixel text-[7px] leading-none text-[#2BB87E]">
-                    BARU
-                  </span>
-                )}
                 <span className="block text-sm leading-tight text-[#B08CA0]">
                   {relativeLogTime(log.createdAt, nowMs)}
                 </span>

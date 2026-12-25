@@ -5,7 +5,6 @@ import {
   ACHIEVEMENT_DEFS,
   checkUnlocks,
   getAchievementViews,
-  type UnlockedAchievementRecord,
 } from "@/lib/achievements";
 import { computeStatus, getDaysTogether, neglectHoursSince } from "@/lib/gameLogic";
 import {

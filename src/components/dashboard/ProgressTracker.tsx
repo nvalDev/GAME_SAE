@@ -29,14 +29,14 @@ export default function ProgressTracker({ daysTogether }: { daysTogether: number
       : "repeating-linear-gradient(45deg, #FF5C97 0px, #FF5C97 8px, #FF8F5E 8px, #FF8F5E 16px)";
 
   return (
-    <div className="pixel-card p-4 sm:p-5 animate-fade-in-up text-center">
-      <p className="font-pixel text-[9px] text-[#B08CA0] leading-relaxed">♥ HARI BERSAMA KUCINGMU ♥</p>
+    <div className="pixel-card p-3 sm:p-4 animate-fade-in-up text-center">
+      <p className="font-pixel text-[9px] text-[#B08CA0] leading-relaxed">♥ HARI BERSAMA</p>
       <p className="font-pixel pixel-title-shadow text-[#FF5C97] text-2xl sm:text-3xl leading-[1.5] mt-1">
         {daysTogether.toLocaleString("id-ID")}{" "}
         <span className="text-sm sm:text-base">HARI</span>
       </p>
       <div
-        className="h-4 border-2 border-[#33263A] bg-[#FFE4EE] overflow-hidden mt-2"
+        className="h-3.5 border-2 border-[#33263A] bg-[#FFE4EE] overflow-hidden mt-2"
         role="progressbar"
         aria-valuenow={Math.round(progress * 100)}
         aria-valuemin={0}
@@ -48,10 +48,8 @@ export default function ProgressTracker({ daysTogether }: { daysTogether: number
           style={{ width: `${Math.round(progress * 100)}%`, background: fillBg }}
         />
       </div>
-      <p className="font-pixel-body text-lg leading-tight text-[#8A6F80] mt-1.5">
-        {segStart >= 1095
-          ? "menuju tujuan rahasia... ♥"
-          : `${remaining.toLocaleString("id-ID")} hari lagi menuju milestone berikutnya ♥`}
+      <p className="font-pixel-body text-lg leading-none text-[#8A6F80] mt-1.5">
+        {segStart >= 1095 ? "✦" : `${remaining.toLocaleString("id-ID")}h`}
       </p>
     </div>
   );

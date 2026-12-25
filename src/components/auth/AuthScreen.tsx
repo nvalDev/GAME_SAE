@@ -70,23 +70,18 @@ export default function AuthScreen() {
       <div className="room-shell w-full max-w-4xl animate-fade-in-up">
         {/* Papan nama ruangan */}
         <header className="room-sign px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
               aria-hidden
-              className="room-tag bg-[#FFF8EC] w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center flex-none"
+              className="room-tag bg-[#FFF8EC] w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center flex-none"
             >
-              <span className="font-pixel text-[#EE6B98] text-sm sm:text-base leading-none">
+              <span className="font-pixel text-[#EE6B98] text-sm leading-none">
                 ⌂
               </span>
             </div>
-            <div className="min-w-0">
-              <h1 className="font-pixel pixel-title-shadow text-[#FFF8EC] text-[13px] sm:text-[20px] leading-[1.5]">
-                EMENG CAT CARE
-              </h1>
-              <p className="font-pixel-body text-lg sm:text-xl leading-none text-[#FFF3E2]">
-                Rawat kucingmu, pelan-pelan aja ya ♥
-              </p>
-            </div>
+            <h1 className="font-pixel pixel-title-shadow text-[#FFF8EC] text-[12px] sm:text-[18px] leading-[1.5] truncate">
+              EMENG CAT CARE
+            </h1>
           </div>
           <span aria-hidden className="room-led" data-on="true" />
         </header>
@@ -104,28 +99,13 @@ export default function AuthScreen() {
               <div aria-hidden className="room-sill" />
             </div>
 
-            <div className="room-note px-4 py-3">
-              <p className="font-pixel text-[8px] text-[#B83E69] leading-relaxed">
-                ♥ SELAMAT DATANG
-              </p>
-              <p className="font-pixel-body text-lg leading-tight text-[#7D677C] mt-1">
-                Kucingmu ikut merasakan harimu — pelan-pelan aja ya, nggak ada yang
-                dikejar ♥
-              </p>
-              <p className="font-pixel-body text-base leading-none text-[#B08CA0] mt-1.5">
-                ★ RAWAT KUCINGMU ★ 6 TAHUN KEBERSAMAAN ★
-              </p>
+            <div className="room-note p-3 text-center">
+              <p className="font-pixel text-[8px] text-[#B83E69] leading-relaxed">♥ SELAMAT DATANG</p>
             </div>
           </div>
 
           {/* Sisi kanan: pintu masuk */}
           <div className="p-4 sm:p-6 min-w-0">
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <p className="pixel-micro text-[#8C5834]">PINTU MASUK</p>
-              <span className="font-pixel-body text-base leading-none text-[#7D677C]">
-                cuma untuk SAE ♥
-              </span>
-            </div>
 
             <form onSubmit={handleSubmit} className="space-y-4" noValidate={false}>
               <div>
@@ -173,7 +153,7 @@ export default function AuthScreen() {
                     checked={showPassword}
                     onChange={(e) => setShowPassword(e.target.checked)}
                   />
-                  Tampilkan password
+                  Tampilkan
                 </label>
               </div>
 
@@ -191,42 +171,30 @@ export default function AuthScreen() {
                 disabled={loading}
                 className="pixel-btn font-pixel w-full bg-[#EE6B98] text-white text-[10px] sm:text-xs py-4 leading-relaxed"
               >
-                {loading ? "MEMUAT..." : "MASUK & RAWAT ♥"}
+                {loading ? "..." : "MASUK ♥"}
               </button>
             </form>
 
             {/* Akun demo: klik = isi otomatis */}
-            <div className="mt-5">
-              <p className="pixel-micro text-[#8C5834] mb-2">
-                AKUN DEMO — KLIK UNTUK ISI OTOMATIS
-              </p>
+            <div className="mt-4">
               <button
                 type="button"
                 onClick={fillDemo}
-                className="pixel-btn w-full bg-[#E4F6EB] text-[#1E7A4C] font-pixel text-[9px] py-2 flex items-center justify-center gap-2"
+                className="pixel-btn w-full bg-[#E4F6EB] text-[#1E7A4C] font-pixel text-[9px] py-2.5"
                 title={`${DEMO_ACCOUNT.email} / ${DEMO_ACCOUNT.password}`}
               >
                 ▶ {DEMO_ACCOUNT.label}
               </button>
-              <p className="font-pixel-body text-center text-[#7D677C] text-lg mt-1.5 leading-none">
-                sae@gmail.com • sandi: couple123
-              </p>
             </div>
 
-            {/* Unduh aplikasi Android: APK disajikan langsung dari web ini */}
-            <div className="mt-5 border-2 border-dashed border-[#B83E69] bg-[#FFF8EC] px-4 py-3 text-center">
-              <p className="font-pixel text-[9px] leading-relaxed text-[#B83E69]">
-                PUNYA ANDROID? PASANG APP-NYA
-              </p>
-              <p className="font-pixel-body mt-1 text-lg leading-tight text-[#7D677C]">
-                Unduh aplikasinya (±6 MB), lalu ketuk Install — pelan-pelan aja ya ♥
-              </p>
+            {/* Unduh aplikasi Android */}
+            <div className="mt-4 text-center">
               <a
                 href={APK_HREF}
                 download={APK_FILENAME}
-                className="pixel-btn font-pixel mt-2.5 inline-block bg-[#EE6B98] px-5 py-3 text-[10px] leading-relaxed text-white sm:text-xs"
+                className="pixel-btn font-pixel inline-block bg-[#EE6B98] px-5 py-2.5 text-[9px] leading-none text-white"
               >
-                ↓ UNDUH APK ANDROID
+                ↓ APK
               </a>
             </div>
           </div>
@@ -236,9 +204,8 @@ export default function AuthScreen() {
         <div aria-hidden className="room-floor h-5 sm:h-6" />
       </div>
 
-      <p className="font-pixel-body mt-4 text-center text-lg text-[#8C5834] leading-tight">
-        © {new Date().getFullYear()} Dibuat dengan sepenuh hati untuk SAE &amp;
-        kucing-kucingnya. Semua hak cipta dilindungi.
+      <p className="font-pixel-body mt-3 text-center text-lg text-[#8C5834] leading-none">
+        ♥ © {new Date().getFullYear()} SAE
       </p>
     </div>
   );

@@ -44,7 +44,7 @@ export default function CelebrationModal({
           onClick={onClose}
           className="pixel-btn font-pixel w-full bg-[#FF5C97] text-white text-[10px] sm:text-xs py-3.5 leading-relaxed"
         >
-          {achievement.isSecret ? "BUKA KUNCI RAHASIA ♥" : "SERU! LANJUT MERAWAT ♥"}
+          ♥ LANJUT
         </button>
       </div>
     </div>

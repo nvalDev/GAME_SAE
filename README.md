@@ -86,8 +86,8 @@ makan 2, main 2, mandi 1, tidur 1, bangun 1 per hari — ini target rutinitas
    Royal Cat), decay server-side per jam dengan efek silang antar-stat,
    mood (senang/tenang/lapar/sedih/kesepian/kekenyangan/kotor/capek/tidur),
    dan strain saat berlebihan.
-4. **Dashboard ringkas 4 halaman** via navigasi atas (Panggung / Musik /
-   Botol / Progress, aktif disimpan di `?tab=`):
+4. **Dashboard ringkas 5 halaman** via navigasi atas (Panggung / Musik /
+   Botol / Progress / Panduan, aktif disimpan di `?tab=`):
    - **Panggung** — kucing, status bar, tombol aksi, dan mode me-time.
    - **Musik** — pemutar musik pribadi (lagu perpustakaan / YouTube) yang
      hidup di layout jadi tidak mati saat ganti halaman.
@@ -96,6 +96,10 @@ makan 2, main 2, mandi 1, tidur 1, bangun 1 per hari — ini target rutinitas
      (disimpan di `?tab=progress&sub=`): progress tracker 6 tahun, kartu
      statistik SAE hari ini (chips aksi yang bisa diketuk untuk detail),
      galeri pencapaian, dan live activity log dengan waktu relatif.
+   - **Panduan (Buku Catatan)** — buku cap interaktif 4 bab (Rawat / Botol /
+     Suasana / Cap): hotspot sentuhan, tombol aksi yang langsung mencoba di
+     panggung, pratinjau botol & kardus, suasana siang/senja/malam, hujan
+     lembut, mode cozy, serta 16 cap yang terbuka saat fitur dipakai.
 5. **Me-Time / Cat Box Mode (Safe Space)** — tombol "Lagi Recharge / Me-Time"
    dengan preset ringan ("Lagi butuh waktu sendiri", "Sibuk nugas/kerja",
    "Lagi capek sosial") **dan keterangan bebas "lagi ngapain"** (maks 60

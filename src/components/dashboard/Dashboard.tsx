@@ -14,8 +14,11 @@ import PetStage from "./PetStage";
 import { useMusic } from "@/components/music/MusicProvider";
 import PlayerProgress, { type PlayerStat } from "./PlayerProgress";
 import CustomizePanel, { type CustomDraft } from "./CustomizePanel";
+import GuideBook from "./GuideBook";
+import type { StampKey, StampMap } from "@/lib/guide";
 import CatSprite from "@/components/cats/CatSprite";
 import { playCatSound, playCatSoundForAction, playOneShot, notifyExternalAudio } from "@/lib/sounds";
+import { startAmbient, stopAmbient } from "@/lib/ambient";
 import { getMood, getStageForDays } from "@/lib/gameLogic";
 import {
   CAPSULE_DURATIONS,
@@ -156,12 +159,13 @@ interface CapsuleView {
  * semua fungsi tetap ada, hanya dipisah per halaman). Halaman aktif juga
  * disimpan di URL (?tab=...) supaya refresh/back tidak kembali ke awal.
  */
-type PageKey = "panggung" | "musik" | "botol" | "progress";
+type PageKey = "panggung" | "musik" | "botol" | "progress" | "panduan";
 const PAGES: Array<{ key: PageKey; label: string; glyph: string }> = [
   { key: "panggung", label: "Panggung", glyph: "♥" },
   { key: "musik", label: "Musik", glyph: "♪" },
   { key: "botol", label: "Botol", glyph: "◆" },
   { key: "progress", label: "Progress", glyph: "★" },
+  { key: "panduan", label: "Panduan", glyph: "▤" },
 ];
 function pageFromUrl(): PageKey {
   try {
@@ -244,7 +248,7 @@ export default function Dashboard({ petId }: { petId: string }) {
   // Sumber lagu botol: perpustakaan admin / file dari perangkat sendiri / YouTube Music
   const [capsuleSongSource, setCapsuleSongSource] = useState<"library" | "file" | "youtube">("library");
   const capsuleFileRef = useRef<HTMLInputElement | null>(null);
-  const [capsuleFileLabel, setCapsuleFileLabel] = useState("Belum ada file dipilih");
+  const [capsuleFileLabel, setCapsuleFileLabel] = useState("");
   const [ytQuery, setYtQuery] = useState("");
   const [ytResults, setYtResults] = useState<
     Array<{ videoId: string; title: string; channelTitle: string | null; thumbnail: string | null }>
@@ -301,7 +305,10 @@ export default function Dashboard({ petId }: { petId: string }) {
   // teks bubble khusus + levelnya untuk ekspresi sprite.
   const [actionBubble, setActionBubble] = useState<string | null>(null);
   const [actionReaction, setActionReaction] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  // Umpan balik instan dari tombol aksi (partikel di panggung).
+  const [burst, setBurst] = useState<{ action: string; seq: number } | null>(null);
+  const burstSeqRef = useRef(0);
+  const actionLockRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [playerStats, setPlayerStats] = useState<PlayerStat[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -311,6 +318,92 @@ export default function Dashboard({ petId }: { petId: string }) {
   const [customSaving, setCustomSaving] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Cap panduan: terbuka saat pemain mencoba tiap fitur, tersimpan di browser.
+  const [stamps, setStamps] = useState<StampMap>({});
+  const earnStamp = useCallback((key: StampKey) => {
+    setStamps((prev) => {
+      if (prev[key]) return prev;
+      const next = { ...prev, [key]: true };
+      try {
+        window.localStorage.setItem("emeng-stamps", JSON.stringify(next));
+      } catch {
+        // abaikan
+      }
+      return next;
+    });
+  }, []);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("emeng-stamps");
+      if (saved) setStamps(JSON.parse(saved) as StampMap);
+    } catch {
+      // abaikan
+    }
+  }, []);
+
+  // Cozy ambience: tema ruangan + suara hujan lembut + mode santai.
+  const [cozyTheme, setCozyTheme] = useState<"day" | "sunset" | "night" | null>(null);
+  const [ambientOn, setAmbientOn] = useState(false);
+  const [cozyMode, setCozyMode] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("emeng-cozy");
+      if (saved) {
+        const p = JSON.parse(saved) as { theme?: "day" | "sunset" | "night" | null; cozy?: boolean };
+        if (p.theme) setCozyTheme(p.theme);
+        if (p.cozy) {
+          setCozyMode(true);
+          setAmbientOn(startAmbient());
+        }
+      }
+    } catch {
+      // abaikan
+    }
+  }, []);
+  const saveCozy = (theme: "day" | "sunset" | "night" | null, cozy: boolean) => {
+    try {
+      window.localStorage.setItem("emeng-cozy", JSON.stringify({ theme, cozy }));
+    } catch {
+      // abaikan
+    }
+  };
+  const cycleTheme = () => {
+    const order = ["day", "sunset", "night"] as const;
+    const current = cozyTheme ?? (pet?.bgTheme === "night" || pet?.bgTheme === "sunset" ? pet.bgTheme : "day");
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    setCozyTheme(next);
+    saveCozy(next, cozyMode);
+    earnStamp("theme");
+  };
+  const toggleAmbient = () => {
+    if (ambientOn) {
+      stopAmbient();
+      setAmbientOn(false);
+    } else {
+      setAmbientOn(startAmbient());
+      earnStamp("rain");
+    }
+  };
+  const toggleCozyMode = () => {
+    if (cozyMode) {
+      setCozyMode(false);
+      stopAmbient();
+      setAmbientOn(false);
+      setCozyTheme("day");
+      saveCozy("day", false);
+    } else {
+      setCozyMode(true);
+      setAmbientOn(startAmbient());
+      setCozyTheme("night");
+      saveCozy("night", true);
+      earnStamp("cozy");
+    }
+  };
+  const handleToggleMusic = () => {
+    if (!musicOn) earnStamp("music");
+    void toggleMusic();
+  };
+
   const [activePage, setActivePage] = useState<PageKey>(() =>
     typeof window === "undefined" ? "panggung" : pageFromUrl()
   );
@@ -366,7 +459,7 @@ export default function Dashboard({ petId }: { petId: string }) {
       const results = (data.results ?? []) as typeof bgYtResults;
       setBgYtResults(results);
       if (results.length === 0) {
-        setBgYtError("Hasilnya kosong... coba kata kunci lain ya ♥");
+        setBgYtError("Kosong ♥");
       }
     } catch (e) {
       setBgYtError(e instanceof Error ? e.message : "Pencarian YouTube gagal ♥");
@@ -383,7 +476,7 @@ export default function Dashboard({ petId }: { petId: string }) {
       const data: PetApiResponse = await res.json();
       if (seq !== loadSeqRef.current) return; // sudah ada muat yang lebih baru
       if (!res.ok || !data.pet) {
-        setError("Gagal memuat data kucing.");
+        setError("Coba lagi ♥");
         return;
       }
       setPet(data.pet);
@@ -406,7 +499,7 @@ export default function Dashboard({ petId }: { petId: string }) {
       if (data.dataRev) dataRevRef.current = data.dataRev;
       setError(null);
     } catch {
-      if (seq === loadSeqRef.current) setError("Koneksi gagal. Coba lagi.");
+      if (seq === loadSeqRef.current) setError("Koneksi gagal ♥");
     }
   }, [petId]);
 
@@ -526,20 +619,25 @@ export default function Dashboard({ petId }: { petId: string }) {
     for (const a of achievements ?? []) {
       if (a.unlocked && !prev.has(a.key)) {
         setNewlyUnlocked(a);
+        earnStamp("achievement");
         break;
       }
     }
     prevUnlockedRef.current = unlockedSet;
-  }, [achievements]);
+  }, [achievements, earnStamp]);
 
   const performAction = async (actionType: ActionType, opts?: { silent?: boolean }) => {
-    // Tanpa batas aktivitas harian (ala Pou): tidak ada guard kuota di
-    // client maupun server. Berlebihan ditahan oleh reaksi kucingnya
-    // sendiri (strain), bukan oleh penolakan aksi.
-    setLoading(true);
+    // Umpan balik visual langsung (optimistik) supaya tombol terasa instan.
+    // Request yang terlalu bertumpuk dalam 220ms diabaikan, bukan antrean.
+    const now = Date.now();
+    if (now - actionLockRef.current < 220) return;
+    actionLockRef.current = now;
+    earnStamp(actionType.toLowerCase() as StampKey);
     setError(null);
     setActionBubble(null);
     setActionReaction(null);
+    setAction(actionType);
+    setBurst({ action: actionType, seq: ++burstSeqRef.current });
     if (!opts?.silent) playCatSoundForAction(actionType);
     try {
       const res = await fetch(`/api/pets/${petId}/interact`, {
@@ -549,22 +647,14 @@ export default function Dashboard({ petId }: { petId: string }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Aksi gagal.");
+        setError(data.error ?? "Coba lagi ♥");
         void load();
         return;
       }
       setPet(data.pet);
       if (data.status) setStatus(data.status);
-      setAction(actionType);
       // Baru saja dirawat lagi: jam kesepian kembali ke nol.
       setNeglectHours(0);
-      if (typeof data.neglectHours === "number" && data.neglectHours >= 12) {
-        setNotice(
-          `Ehe... dia kangen ditinggal ${Math.round(data.neglectHours)} jam. Nggak marah kok, pelan-pelan aja temani dia ♥`
-        );
-      }
-      // Kucing beneran: aksi berlebihan bikin sebal/kesal — tampilkan
-      // reaksinya di bubble dan beri tahu pemain kenapa stat bisa turun.
       if (
         (data.reaction === "sebal" || data.reaction === "kesal") &&
         typeof data.message === "string" &&
@@ -573,10 +663,8 @@ export default function Dashboard({ petId }: { petId: string }) {
         setActionBubble(data.message);
         setActionReaction(data.reaction);
         if (data.reaction === "kesal") {
-          setError(`Ups, kucingnya mau jeda dulu... ${data.message}`);
+          setError(data.message);
           playOneShot("/assets/cat-mad.mp3", 0.55);
-        } else {
-          setNotice(`Kucingnya minta jeda sebentar... ${data.message}`);
         }
       }
       // Perbarui hitungan hari ini secara optimistis (reset 00.00 WIB).
@@ -618,9 +706,7 @@ export default function Dashboard({ petId }: { petId: string }) {
         setNewlyUnlocked(data.newlyUnlocked[0]);
       }
     } catch {
-      setError("Koneksi gagal.");
-    } finally {
-      setLoading(false);
+      setError("Koneksi gagal ♥");
     }
   };
 
@@ -648,11 +734,8 @@ export default function Dashboard({ petId }: { petId: string }) {
             : s
         )
       );
-      setNotice(
-        active
-          ? "Me-time aktif ♥ Kucingmu santai di kardus — hunger/bahagia/energi di-pause. Istirahat dulu ya, nggak ada yang dikejar ♥"
-          : "Me-time selesai ♥ Selamat datang kembali... pelan-pelan aja ya."
-      );
+      if (active) earnStamp("metime");
+      setNotice(active ? "☾ Me-time ♥" : "♥ Kembali lagi~");
       void load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal mengubah me-time.");
@@ -674,7 +757,7 @@ export default function Dashboard({ petId }: { petId: string }) {
       const results = (data.results ?? []) as typeof ytResults;
       setYtResults(results);
       if (results.length === 0) {
-        setYtError("Hasilnya kosong... coba kata kunci lain ya ♥");
+        setYtError("Kosong ♥");
       }
     } catch (e) {
       setYtError(e instanceof Error ? e.message : "Pencarian YouTube gagal ♥");
@@ -693,11 +776,11 @@ export default function Dashboard({ petId }: { petId: string }) {
     const chosenFile =
       capsuleSongSource === "file" ? capsuleFileRef.current?.files?.[0] : undefined;
     if (capsuleSongSource === "file" && !chosenFile) {
-      setError("Pilih file lagunya dulu ya ♥ (atau pilih Tanpa lagu di Perpustakaan)");
+      setError("Pilih lagunya dulu ♥");
       return;
     }
     if (capsuleSongSource === "youtube" && !ytSelected) {
-      setError("Pilih satu lagunya dulu ya ♥ — cari di YouTube Music, lalu klik hasilnya.");
+      setError("Pilih lagunya dulu ♥");
       return;
     }
 
@@ -728,10 +811,11 @@ export default function Dashboard({ petId }: { petId: string }) {
       if (!res.ok) throw new Error(data.error ?? "Gagal menyimpan botol pesan.");
       setCapsuleContent("");
       setCapsuleSongId("");
-      setCapsuleFileLabel("Belum ada file dipilih");
+      setCapsuleFileLabel("");
       if (capsuleFileRef.current) capsuleFileRef.current.value = "";
       setYtSelected(null);
-      setNotice("Botolnya tersimpan ♥ Tenang aja, botolnya nunggu di rak sampai waktunya tiba.");
+      earnStamp("bottle");
+      setNotice("◆ Botol tersimpan ♥");
       void load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal menyimpan botol pesan.");
@@ -749,7 +833,7 @@ export default function Dashboard({ petId }: { petId: string }) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 409) {
-        setNotice(data.error ?? "Botolnya masih terkunci... pelan-pelan aja ya ♥");
+        setNotice(data.error ?? "◈ Masih terkunci ♥");
         return;
       }
       if (!res.ok) throw new Error(data.error ?? "Gagal membuka botol pesan.");
@@ -809,7 +893,7 @@ export default function Dashboard({ petId }: { petId: string }) {
         return;
       }
       closeCustomize();
-      setNotice("Nama kucingmu tersimpan ♥");
+      setNotice("♥ Tersimpan");
       void load();
     } catch {
       setCustomError("Koneksi gagal. Coba lagi.");
@@ -858,9 +942,6 @@ export default function Dashboard({ petId }: { petId: string }) {
             }}
           />
         ))}
-      </span>
-      <span className="font-pixel-body text-base leading-none text-[#8A6F80] w-9 text-center">
-        {musicVolume}%
       </span>
       <button
         type="button"
@@ -953,9 +1034,51 @@ export default function Dashboard({ petId }: { petId: string }) {
 
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => setNotice(null), 6000);
+    const t = setTimeout(() => setNotice(null), 4500);
     return () => clearTimeout(t);
   }, [notice]);
+
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(null), 5000);
+    return () => clearTimeout(t);
+  }, [error]);
+
+  // Pintasan papan ketik yang sunyi: 1–5 = aksi rawat, Esc = tutup panel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT")) return;
+      if (e.key === "Escape") {
+        if (customOpen) closeCustomize();
+        setNotice(null);
+        setError(null);
+        return;
+      }
+      if (activePage !== "panggung" || !pet) return;
+      const map: Record<string, ActionType> = {
+        "1": "PET",
+        "2": "FEED",
+        "3": "PLAY",
+        "4": "CLEAN",
+        "5": pet.sleeping ? "WAKE" : "SLEEP",
+      };
+      const a = map[e.key];
+      if (a) performAction(a);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activePage, customOpen, pet]);
+
+  // Browser menahan audio sampai ada sentuhan pertama (autoplay policy).
+  useEffect(() => {
+    if (!ambientOn) return;
+    const resume = () => startAmbient();
+    window.addEventListener("pointerdown", resume, { once: true });
+    return () => window.removeEventListener("pointerdown", resume);
+  }, [ambientOn]);
+
+  useEffect(() => () => stopAmbient(), []);
 
   if (!pet) {
     return (
@@ -975,7 +1098,7 @@ export default function Dashboard({ petId }: { petId: string }) {
   }
 
   return (
-    <div className="min-h-screen py-4 px-2 sm:py-7 sm:px-4 pb-12">
+    <div className="min-h-screen p-2 sm:p-4 lg:p-5 pb-8">
       <CozyRoom
         pages={PAGES}
         activePage={activePage}
@@ -985,637 +1108,614 @@ export default function Dashboard({ petId }: { petId: string }) {
           <>
             <button
               type="button"
-              onClick={() => (customOpen ? closeCustomize() : openCustomize())}
-              className="pixel-btn bg-[#8C7BE3] text-white font-pixel text-[8px] sm:text-[9px] px-3 sm:px-4 py-2.5 leading-relaxed"
+              onClick={() => goToPage("panduan")}
+              title="Buku panduan"
+              aria-label="Buka buku panduan"
+              className={`pixel-btn font-pixel text-xs px-3 py-1.5 leading-none ${
+                activePage === "panduan" ? "bg-[#B83E69] text-white" : "bg-white text-[#B83E69]"
+              }`}
             >
-              {customOpen ? "✕ TUTUP KUSTOMISASI" : "★ KUSTOMISASI"}
+              ?
+            </button>
+            <button
+              type="button"
+              onClick={toggleCozyMode}
+              aria-pressed={cozyMode}
+              title={cozyMode ? "Mode santai: mati" : "Mode santai"}
+              aria-label={cozyMode ? "Matikan mode santai" : "Mode santai"}
+              className={`pixel-btn font-pixel text-xs px-3 py-1.5 leading-none ${
+                cozyMode ? "bg-[#5B82C9] text-white" : "bg-white text-[#5B82C9]"
+              }`}
+            >
+              ☾
+            </button>
+            <button
+              type="button"
+              onClick={() => canToggleMusic && handleToggleMusic()}
+              disabled={!canToggleMusic}
+              title={musicOn ? "Jeda musik" : "Putar musik"}
+              aria-label={musicOn ? "Jeda musik" : "Putar musik"}
+              className={`pixel-btn font-pixel text-xs px-3 py-1.5 leading-none ${
+                musicOn ? "bg-[#FF5C97] text-white" : "bg-white text-[#8A63EF]"
+              }`}
+            >
+              {musicOn ? "♪" : "♫"}
+            </button>
+            <button
+              type="button"
+              onClick={() => (customOpen ? closeCustomize() : openCustomize())}
+              title={customOpen ? "Tutup kustomisasi" : "Kustomisasi"}
+              aria-label={customOpen ? "Tutup kustomisasi" : "Kustomisasi"}
+              className={`pixel-btn font-pixel text-xs px-3 py-1.5 leading-none ${
+                customOpen ? "bg-white text-[#7B68C9]" : "bg-[#8C7BE3] text-white"
+              }`}
+            >
+              {customOpen ? "✕" : "★"}
             </button>
             {currentStat?.email === "sae@gmail.com" && (
               <Link
                 href="/admin"
-                className="pixel-btn bg-[#F08A5D] text-white font-pixel text-[8px] sm:text-[9px] px-3 sm:px-4 py-2.5 leading-relaxed"
+                title="Admin"
+                aria-label="Admin"
+                className="pixel-btn bg-[#F08A5D] text-white font-pixel text-xs px-3 py-1.5 leading-none"
               >
-                ★ ADMIN
+                ⚙
               </Link>
             )}
             <a
               href={APK_HREF}
               download={APK_FILENAME}
-              className="pixel-btn bg-[#59B98C] text-white font-pixel text-[8px] sm:text-[9px] px-3 sm:px-4 py-2.5 leading-relaxed"
+              title="Unduh APK"
+              aria-label="Unduh APK"
+              className="pixel-btn bg-[#59B98C] text-white font-pixel text-xs px-3 py-1.5 leading-none"
             >
-              ↓ APK
+              ↓
             </a>
           </>
         }
       >
-        <div className="space-y-4 sm:space-y-5">
-          {notice && (
-            <div className="border-[3px] border-[#2F9A70] bg-[#E4F6EB] shadow-[4px_4px_0_#2F9A70] px-4 py-2.5 font-pixel-body text-xl leading-tight text-[#14532d]">
-              ♥ {notice}
-            </div>
-          )}
-
-          {/* Error tampil di semua halaman */}
-          {error && (
-            <div role="alert" className="pixel-error font-pixel-body px-4 py-2.5 text-xl leading-tight">
-              ⚠ {error}
-            </div>
-          )}
-
-        {/* Halaman Panggung — jendela kamar + papan status + meja catatan */}
+        <div className="space-y-3 sm:space-y-4">
+        {/* Halaman Panggung — status ringkas + panggung + aksi + sisi */}
         {activePage === "panggung" && (
-          <div className="grid xl:grid-cols-[200px_minmax(0,1fr)_280px] lg:grid-cols-[190px_minmax(0,1fr)] gap-4 items-start animate-fade-in-up">
-            {/* Sisi kiri: papan status bergaya penggaris kayu */}
-            <div className="order-2 lg:order-1 space-y-3">
-              <StatusBar status={status} mood={mood} variant="rail" />
-              <div className="room-note px-3 py-3">
-                <p className="pixel-micro text-[#B83E69]">♥ CATATAN HARI INI</p>
-                <p className="font-pixel-body text-base leading-tight text-[#7D677C] mt-1">
-                  {daysTogether.toLocaleString("id-ID")} hari bersama · {stage.label} · Level {pet.level}
-                </p>
-                <p className="font-pixel-body text-base leading-tight text-[#7D677C] mt-0.5">
-                  {currentStat?.todayInteractions ?? 0} aksi hari ini · reset 00.00 WIB
-                </p>
-              </div>
-            </div>
+          <div className="space-y-3 sm:space-y-4 animate-fade-in-up">
+            <StatusBar status={status} mood={mood} />
 
-            {/* Tengah: jendela panggung + nampan tombol perawatan */}
-            <div className="order-1 lg:order-2 space-y-4 min-w-0">
-              <PetStage
-                nickname={previewNickname}
-                stageLabel={stage.label}
-                level={pet.level}
-                daysTogether={daysTogether}
-                mood={mood}
-                sleeping={pet.sleeping}
-                hunger={status.hunger}
-                status={status}
-                action={action}
-                actionBubbleText={actionBubble}
-                actionReaction={actionReaction}
-                bgTheme={pet.bgTheme}
-                catName={currentStat?.catName ?? null}
-                catPurpose={currentStat?.catPurpose ?? null}
-                meTimeActive={myMeTime}
-                meTimeNote={myMeTimeNote}
-                capsules={capsules}
-                onCapsuleClick={(id) => {
-                  void openCapsule(id);
-                  // Isi botol yang terbuka tampil di halaman Botol.
-                  goToPage("botol");
-                }}
-                onCanvasAction={(a, opts) => performAction(a as ActionType, opts)}
-              />
-              <ActionButtons
-                sleeping={pet.sleeping}
-                onAction={performAction}
-                todayCounts={
-                  currentStat?.todayCounts as Partial<Record<ActionType, number>> | undefined
-                }
-                todayTotals={
-                  currentStat?.todayTotals as Partial<Record<ActionType, number>> | undefined
-                }
-              />
-              <p className="font-pixel-body text-center text-base sm:text-lg leading-tight text-[#8C5834]">
-                Hanya untuk <span className="text-[#B83E69]">kucingmu sendiri</span> ♥ ·
-                aktivitas bebas tanpa batas · kalau berlebihan kucingnya cuma minta jeda dulu ya, pelan-pelan aja ♥
-              </p>
-            </div>
-
-            {/* Sisi kanan: catatan tempel me-time + rak botol + sudut APK */}
-            <div className="order-3 lg:col-span-2 xl:col-span-1 space-y-4 lg:grid lg:grid-cols-2 xl:block lg:gap-4 lg:space-y-0 xl:space-y-4 items-start">
-              <div className="room-note room-note--lilac px-4 pt-5 pb-4">
-                <p className="pixel-micro text-[#7B68C9]">☾ WAKTU ISTIRAHAT</p>
-                <button
-                  type="button"
-                  disabled={meTimeBusy}
-                  onClick={() => void setMeTime(!myMeTime)}
-                  className={`pixel-btn w-full font-pixel text-[8px] px-3 py-2.5 leading-relaxed mt-2 ${
-                    myMeTime ? "bg-[#8C7BE3] text-white" : "bg-white text-[#7B68C9]"
-                  }`}
-                >
-                  {myMeTime ? "☾ LAGI ME-TIME ♥ (ketuk selesai)" : "☾ LAGI RECHARGE / ME-TIME"}
-                </button>
-                {myMeTime && (
-                  <div className="flex flex-wrap gap-1.5 mt-2.5">
-                    {METIME_NOTES.map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        disabled={meTimeBusy}
-                        onClick={() => void setMeTime(true, n)}
-                        className={`pixel-btn font-pixel-body text-base px-2.5 py-1 leading-none ${
-                          myMeTimeNote === n
-                            ? "bg-[#8C7BE3] text-white"
-                            : "bg-[#FFF8EC] text-[#7D677C]"
-                        }`}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {myMeTime && (
-                  <form
-                    className="space-y-1.5 mt-2.5"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void setMeTime(true, meTimeCustom.trim() || undefined);
-                    }}
-                  >
-                    <input
-                      ref={meTimeInputRef}
-                      value={meTimeCustom}
-                      onChange={(e) => {
-                        setMeTimeCustom(e.target.value);
-                        meTimeDirtyRef.current = true;
-                      }}
-                      maxLength={METIME_NOTE_MAX}
-                      placeholder="Lagi ngapain? mis: lagi gambar..."
-                      aria-label="Keterangan lagi ngapain saat me-time"
-                      className="pixel-input font-pixel-body w-full px-3 py-1.5 text-lg leading-none"
-                    />
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-pixel-body text-sm leading-none text-[#7D677C]">
-                        {meTimeCustom.length}/{METIME_NOTE_MAX} · cuma buatmu ♥
-                      </span>
-                      <button
-                        type="submit"
-                        disabled={meTimeBusy}
-                        className="pixel-btn bg-[#8C7BE3] text-white font-pixel text-[8px] px-2.5 py-1.5 leading-relaxed disabled:opacity-60"
-                      >
-                        SIMPAN ♥
-                      </button>
-                    </div>
-                  </form>
-                )}
-                <p className="font-pixel-body text-base leading-tight text-[#7D677C] mt-2.5">
-                  {myMeTime
-                    ? "Kucingmu santai di kardus... hunger/bahagia/energi di-pause. Istirahat dulu ya, nggak ada yang dikejar ♥"
-                    : "Butuh ruang sebentar? Kucingmu rehat di kardus, tidak ada yang dikejar ♥"}
-                </p>
+            <div className="grid xl:grid-cols-[minmax(0,1fr)_280px] gap-3 sm:gap-4 items-start">
+              {/* Tengah: jendela panggung + nampan tombol perawatan */}
+              <div className="space-y-3 min-w-0">
+                <PetStage
+                  nickname={previewNickname}
+                  stageLabel={stage.label}
+                  level={pet.level}
+                  daysTogether={daysTogether}
+                  mood={mood}
+                  sleeping={pet.sleeping}
+                  hunger={status.hunger}
+                  status={status}
+                  action={action}
+                  actionBubbleText={actionBubble}
+                  actionReaction={actionReaction}
+                  bgTheme={pet.bgTheme}
+                  themeOverride={cozyTheme}
+                  ambientOn={ambientOn}
+                  cozyMode={cozyMode}
+                  onCycleTheme={cycleTheme}
+                  onToggleAmbient={toggleAmbient}
+                  catName={currentStat?.catName ?? null}
+                  catPurpose={currentStat?.catPurpose ?? null}
+                  meTimeActive={myMeTime}
+                  meTimeNote={myMeTimeNote}
+                  capsules={capsules}
+                  burst={burst}
+                  onCapsuleClick={(id) => {
+                    void openCapsule(id);
+                    goToPage("botol");
+                  }}
+                  onInteraction={(kind) => earnStamp(kind)}
+                  onCanvasAction={(a, opts) => performAction(a as ActionType, opts)}
+                />
+                <ActionButtons
+                  sleeping={pet.sleeping}
+                  activeAction={action}
+                  onAction={performAction}
+                  todayTotals={
+                    currentStat?.todayTotals as Partial<Record<ActionType, number>> | undefined
+                  }
+                />
               </div>
 
-              {/* Rak botol pesan di dinding */}
-              <div className="room-shelf p-3">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <p className="pixel-micro text-[#8C5834]">◆ RAK BOTOL</p>
+              {/* Sisi: me-time + rak botol + unduh APK */}
+              <div className="grid sm:grid-cols-2 xl:grid-cols-1 gap-3 items-start">
+                <div className="room-note room-note--lilac p-3 space-y-2">
                   <button
                     type="button"
-                    onClick={() => goToPage("botol")}
-                    className="font-pixel-body text-base leading-none text-[#B83E69] underline underline-offset-2 cursor-pointer"
+                    disabled={meTimeBusy}
+                    onClick={() => void setMeTime(!myMeTime)}
+                    aria-pressed={myMeTime}
+                    className={`pixel-btn w-full font-pixel text-[8px] px-3 py-2 leading-none ${
+                      myMeTime ? "bg-[#8C7BE3] text-white" : "bg-white text-[#7B68C9]"
+                    }`}
                   >
-                    lihat semua →
+                    ☾ ME-TIME {myMeTime ? "✓" : ""}
                   </button>
-                </div>
-                {capsules.length === 0 ? (
-                  <p className="font-pixel-body text-base leading-tight text-[#7D677C]">
-                    Belum ada botol di rak... tulis yang pertama ya ♥
-                  </p>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {capsules.slice(0, 3).map((c) => (
-                      <li key={c.id}>
+                  {myMeTime && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {METIME_NOTES.map((n) => (
                         <button
+                          key={n}
                           type="button"
-                          onClick={() => {
-                            void openCapsule(c.id);
-                            goToPage("botol");
-                          }}
-                          className="w-full flex items-center gap-2 border-2 border-[#33263A] bg-[#FFF8EC] px-2 py-1.5 text-left cursor-pointer active:translate-y-0.5"
+                          disabled={meTimeBusy}
+                          onClick={() => void setMeTime(true, n)}
+                          className={`pixel-btn font-pixel-body text-base px-2 py-1 leading-none ${
+                            myMeTimeNote === n
+                              ? "bg-[#8C7BE3] text-white"
+                              : "bg-[#FFF8EC] text-[#7D677C]"
+                          }`}
                         >
-                          <span aria-hidden className="flex flex-col items-center flex-none">
-                            <span className="block w-[5px] h-[5px] bg-[#7FB3D5] border border-[#33263A]" />
-                            <span
-                              className={`flex items-center justify-center w-3.5 h-5 border-2 border-[#33263A] ${
-                                c.locked ? "bg-[#AED6F1]/85 capsule-shine" : "bg-[#FFC9DE]"
-                              }`}
-                            />
-                          </span>
-                          <span className="font-pixel-body text-base leading-none text-[#33263A] truncate">
-                            {c.locked
-                              ? `Terkunci · ${c.daysRemaining} hari lagi`
-                              : "Botol terbuka ♥ baca"}
-                          </span>
+                          {n}
                         </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div aria-hidden className="room-shelf-plank -mx-3 -mb-3 mt-2.5" />
-              </div>
+                      ))}
+                    </div>
+                  )}
+                  {myMeTime && (
+                    <form
+                      className="space-y-1"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void setMeTime(true, meTimeCustom.trim() || undefined);
+                      }}
+                    >
+                      <input
+                        ref={meTimeInputRef}
+                        value={meTimeCustom}
+                        onChange={(e) => {
+                          setMeTimeCustom(e.target.value);
+                          meTimeDirtyRef.current = true;
+                        }}
+                        maxLength={METIME_NOTE_MAX}
+                        placeholder="Lagi ngapain..."
+                        aria-label="Keterangan lagi ngapain saat me-time"
+                        className="pixel-input font-pixel-body w-full px-2.5 py-1.5 text-lg leading-none"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <span className="font-pixel-body text-sm leading-none text-[#7D677C]">
+                          {meTimeCustom.length}/{METIME_NOTE_MAX}
+                        </span>
+                        <button
+                          type="submit"
+                          disabled={meTimeBusy}
+                          className="pixel-btn bg-[#8C7BE3] text-white font-pixel text-[8px] px-2 py-1 leading-none disabled:opacity-60"
+                        >
+                          ✓
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
 
-              {/* Sudut unduhan APK di dalam aplikasi */}
-              <ApkDownloadCard />
+                {/* Rak botol pesan di dinding */}
+                <div className="room-shelf p-2.5">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <p className="pixel-micro text-[#8C5834]">◆ BOTOL</p>
+                    <button
+                      type="button"
+                      onClick={() => goToPage("botol")}
+                      aria-label="Lihat semua botol"
+                      className="font-pixel-body text-base leading-none text-[#B83E69] cursor-pointer"
+                    >
+                      →
+                    </button>
+                  </div>
+                  {capsules.length === 0 ? (
+                    <p className="font-pixel-body text-base leading-tight text-[#7D677C]">
+                      Belum ada ♥
+                    </p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {capsules.slice(0, 3).map((c) => (
+                        <li key={c.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void openCapsule(c.id);
+                              goToPage("botol");
+                            }}
+                            className="w-full flex items-center gap-2 border-2 border-[#33263A] bg-[#FFF8EC] px-2 py-1.5 text-left cursor-pointer active:translate-y-0.5"
+                          >
+                            <span aria-hidden className="flex flex-col items-center flex-none">
+                              <span className="block w-[5px] h-[5px] bg-[#7FB3D5] border border-[#33263A]" />
+                              <span
+                                className={`flex items-center justify-center w-3.5 h-5 border-2 border-[#33263A] ${
+                                  c.locked ? "bg-[#AED6F1]/85 capsule-shine" : "bg-[#FFC9DE]"
+                                }`}
+                              />
+                            </span>
+                            <span className="font-pixel-body text-lg leading-none text-[#33263A] truncate">
+                              {c.locked ? `◈ ${c.daysRemaining}h` : "♥ Baca"}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div aria-hidden className="room-shelf-plank -mx-2.5 -mb-2.5 mt-2" />
+                </div>
+
+                {/* Sudut unduhan APK di dalam aplikasi */}
+                <div className="sm:col-span-2 xl:col-span-1">
+                  <ApkDownloadCard />
+                </div>
+            </div>
             </div>
           </div>
         )}
 
         {/* Halaman Musik — player tetap hidup di layout, jadi musik tidak putus saat pindah halaman */}
         {activePage === "musik" && (
-          <section className="room-note p-4 sm:p-5 pt-6 animate-fade-in-up" aria-label="Meja musik untuk kucingmu">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-              <h2 className="font-pixel text-[10px] sm:text-xs text-[#B83E69] leading-relaxed">
-                ♪ MEJA MUSIK
-              </h2>
-              <p className="font-pixel-body text-lg leading-tight text-[#7D677C]">
-                Pilih lagu &amp; atur volumenya — musik tetap jalan saat pindah ruangan ♥
-              </p>
-            </div>
+          <section className="room-note p-3 sm:p-4 animate-fade-in-up" aria-label="Musik">
+            <h2 className="font-pixel text-[10px] text-[#B83E69] leading-relaxed mb-3">
+              ♪ MUSIK
+            </h2>
 
-            <div className="grid xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-4 items-start">
-            {/* Kartu lagu yang sedang diputar — cover dari YouTube */}
-            <div className="w-full">
-              <div className="border-[3px] border-[#33263A] bg-[#FFF8EC] shadow-[5px_5px_0_#33263A] p-3">
-                <button
-                  type="button"
-                  onClick={() => void toggleMusic()}
-                  disabled={!canToggleMusic}
-                  title={musicOn ? "Jeda" : "Putar"}
-                  aria-label={musicOn ? "Jeda musik" : "Putar musik"}
-                  className="block w-full cursor-pointer disabled:cursor-default"
-                >
-                  <MusicCover
-                    videoId={nowPlaying.videoId}
-                    title={nowPlaying.title ?? "Belum ada lagu"}
-                    hq
-                    className="pixel-img block w-full aspect-video object-cover border-2 border-[#33263A] bg-[#FFE4EE]"
-                  />
-                </button>
-                <p className="font-pixel-body text-xl sm:text-2xl leading-tight text-[#33263A] mt-2 text-center line-clamp-2">
-                  {nowPlaying.title ??
-                    (musicSource === "playlist"
-                      ? "Playlist ini masih kosong... tambahkan lagu di Admin ya ♥"
-                      : "Belum ada lagu dipilih ♥")}
-                </p>
-                <p className="font-pixel-body text-lg leading-tight text-[#8A6F80] text-center truncate">
-                  {nowPlaying.artist ?? "♪ Musik santai"}
-                </p>
-                {musicSource === "playlist" && playlistTrack && currentPlaylist && (
-                  <p className="font-pixel-body text-base leading-tight text-[#B08CA0] text-center mt-0.5">
-                    Lagu {playlistIndex + 1} dari {currentPlaylist.tracks.length} · {currentPlaylist.title}
-                  </p>
-                )}
-                <PlaybackProgress />
-                {playbackBlocked ? (
-                  <p className="font-pixel-body text-center text-base sm:text-lg leading-tight text-[#D94F7C] mt-1.5">
-                    ♥ Lagunya sudah siap — ketuk layar sekali ya biar bunyi ♪
-                  </p>
-                ) : (
-                  <p className="font-pixel-body text-center text-base leading-tight text-[#B08CA0] mt-1">
-                    {musicOn
-                      ? "♪ Lagi muter, pelan-pelan aja ♥"
-                      : "Ketuk covernya buat putar ya ♥"}
-                  </p>
-                )}
-              </div>
-            </div>
-            {/* Backsound panggung: toggle on/off + pilih sumber (perpustakaan / YouTube) */}
-            <div className="relative flex flex-wrap items-center justify-center gap-2 border-[3px] border-[#33263A] bg-[#FFF3EC] shadow-[3px_3px_0_#33263A] px-3 py-2">
-              {/* Player YouTube tak terlihat — backsound murni latar.
-                  Autoplay dimulai iframe-nya sendiri (terbukti bisa bunyi);
-                  IFrame API hanya menempel untuk kontrol volume. */}
-              <span className="font-pixel text-[9px] text-[#8A63EF] leading-relaxed">♪ MUSIK PANGGUNG</span>
-              <span className="flex gap-1.5" role="radiogroup" aria-label="Sumber musik">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={musicSource === "library"}
-                  onClick={() => switchMusicSource("library")}
-                  className={`pixel-btn font-pixel-body text-base px-2.5 py-1 leading-none ${
-                    musicSource === "library" ? "bg-[#8A63EF] text-white" : "bg-white text-[#8A6F80]"
-                  }`}
-                  style={{ borderColor: "#8A63EF" }}
-                >
-                  ♥ Perpustakaan
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={musicSource === "youtube"}
-                  onClick={() => switchMusicSource("youtube")}
-                  className={`pixel-btn font-pixel-body text-base px-2.5 py-1 leading-none ${
-                    musicSource === "youtube" ? "bg-[#F43F5E] text-white" : "bg-white text-[#F43F5E]"
-                  }`}
-                  style={{ borderColor: "#F43F5E" }}
-                >
-                  ▶ YouTube
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={musicSource === "playlist"}
-                  onClick={() => switchMusicSource("playlist")}
-                  className={`pixel-btn font-pixel-body text-base px-2.5 py-1 leading-none ${
-                    musicSource === "playlist" ? "bg-[#FF8F5E] text-white" : "bg-white text-[#FF8F5E]"
-                  }`}
-                  style={{ borderColor: "#FF8F5E" }}
-                >
-                  ♪ Playlist
-                </button>
-              </span>
-
-              {musicSource === "library" ? (
-                musicTracks.length === 0 ? (
-                  <span className="font-pixel-body text-base sm:text-lg leading-none text-[#B08CA0]">
-                    Belum ada lagu di perpustakaan... tambahkan lewat Admin ya ♥
-                  </span>
-                ) : (
-                  <>
-                    <select
-                      value={currentTrack?.id ?? ""}
-                      onChange={(e) => selectLibraryTrack(e.target.value)}
-                      aria-label="Pilih lagu dari perpustakaan"
-                      className="pixel-input font-pixel-body text-lg leading-none px-2 py-1.5 max-w-[220px]"
-                    >
-                      {musicTracks.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.source === "youtube" ? "▶ " : "♪ "}
-                          {t.title}
-                          {t.artist ? ` — ${t.artist}` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                )
-              ) : musicSource === "youtube" ? (
-                <>
-                  <span className="flex gap-2 w-full sm:w-auto">
-                    <input
-                      value={bgYtQuery}
-                      onChange={(e) => setBgYtQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          void searchBgYoutube();
-                        }
-                      }}
-                      placeholder="Cari lagu YouTube buat backsound..."
-                      aria-label="Cari lagu YouTube untuk backsound"
-                      className="pixel-input font-pixel-body flex-1 sm:w-56 px-3 py-1.5 text-lg leading-none"
-                      maxLength={100}
+            <div className="grid md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-3 items-start">
+              {/* Kartu lagu yang sedang diputar — cover dari YouTube */}
+              <div className="w-full">
+                <div className="border-[3px] border-[#33263A] bg-[#FFF8EC] shadow-[4px_4px_0_#33263A] p-2.5">
+                  <button
+                    type="button"
+                    onClick={handleToggleMusic}
+                    disabled={!canToggleMusic}
+                    title={musicOn ? "Jeda" : "Putar"}
+                    aria-label={musicOn ? "Jeda musik" : "Putar musik"}
+                    className="block w-full cursor-pointer disabled:cursor-default"
+                  >
+                    <MusicCover
+                      videoId={nowPlaying.videoId}
+                      title={nowPlaying.title ?? "Belum ada lagu"}
+                      hq
+                      className="pixel-img block w-full aspect-video object-cover border-2 border-[#33263A] bg-[#FFE4EE]"
                     />
-                    <button
-                      type="button"
-                      disabled={bgYtBusy || !bgYtQuery.trim()}
-                      onClick={() => void searchBgYoutube()}
-                      className="pixel-btn bg-[#F43F5E] text-white font-pixel text-[8px] px-3 py-2 leading-relaxed flex-none disabled:opacity-60"
-                    >
-                      {bgYtBusy ? "..." : "CARI ▶"}
-                    </button>
-                  </span>
+                  </button>
+                  <p className="font-pixel-body text-xl sm:text-2xl leading-tight text-[#33263A] mt-2 text-center line-clamp-2">
+                    {nowPlaying.title ?? (musicSource === "playlist" ? "Playlist kosong" : "Belum ada lagu")}
+                  </p>
+                  <p className="font-pixel-body text-lg leading-tight text-[#8A6F80] text-center truncate">
+                    {nowPlaying.artist ?? "♪"}
+                  </p>
+                  {musicSource === "playlist" && playlistTrack && currentPlaylist && (
+                    <p className="font-pixel-body text-base leading-tight text-[#B08CA0] text-center mt-0.5">
+                      {playlistIndex + 1}/{currentPlaylist.tracks.length} · {currentPlaylist.title}
+                    </p>
+                  )}
+                  <PlaybackProgress />
+                  {playbackBlocked && (
+                    <p className="font-pixel-body text-center text-base sm:text-lg leading-tight text-[#D94F7C] mt-1.5">
+                      ♥ Ketuk layar sekali biar bunyi ♪
+                    </p>
+                  )}
+                </div>
+              </div>
+              {/* Backsound panggung: toggle on/off + pilih sumber (perpustakaan / YouTube) */}
+              <div className="relative flex flex-wrap items-center justify-center gap-2 border-[3px] border-[#33263A] bg-[#FFF3EC] shadow-[3px_3px_0_#33263A] px-3 py-2">
+                {/* Player YouTube tak terlihat — backsound murni latar.
+                    Autoplay dimulai iframe-nya sendiri (terbukti bisa bunyi);
+                    IFrame API hanya menempel untuk kontrol volume. */}
+                <span className="flex gap-1.5" role="radiogroup" aria-label="Sumber musik">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={musicSource === "library"}
+                    onClick={() => switchMusicSource("library")}
+                    className={`pixel-btn font-pixel-body text-base px-2.5 py-1.5 leading-none ${
+                      musicSource === "library" ? "bg-[#8A63EF] text-white" : "bg-white text-[#8A6F80]"
+                    }`}
+                    style={{ borderColor: "#8A63EF" }}
+                  >
+                    ♥ Perpustakaan
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={musicSource === "youtube"}
+                    onClick={() => switchMusicSource("youtube")}
+                    className={`pixel-btn font-pixel-body text-base px-2.5 py-1.5 leading-none ${
+                      musicSource === "youtube" ? "bg-[#F43F5E] text-white" : "bg-white text-[#F43F5E]"
+                    }`}
+                    style={{ borderColor: "#F43F5E" }}
+                  >
+                    ▶ YouTube
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={musicSource === "playlist"}
+                    onClick={() => switchMusicSource("playlist")}
+                    className={`pixel-btn font-pixel-body text-base px-2.5 py-1.5 leading-none ${
+                      musicSource === "playlist" ? "bg-[#FF8F5E] text-white" : "bg-white text-[#FF8F5E]"
+                    }`}
+                    style={{ borderColor: "#FF8F5E" }}
+                  >
+                    ♪ Playlist
+                  </button>
+                </span>
 
-                  {bgYtError && (
-                    <p role="alert" className="basis-full font-pixel-body text-base leading-tight text-[#9B1C31] text-center">
-                      ⚠ {bgYtError}
-                    </p>
-                  )}
-                  {bgYtResults.length > 0 && (
-                    <ul className="basis-full max-h-44 overflow-y-auto overscroll-contain space-y-1.5">
-                      {bgYtResults.map((r) => {
-                        const selected = bgYtVideo?.videoId === r.videoId;
-                        return (
-                          <li key={r.videoId}>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                selectYoutubeVideo({
-                                  videoId: r.videoId,
-                                  title: r.title,
-                                  channelTitle: r.channelTitle,
-                                })
-                              }
-                              aria-pressed={selected}
-                              className={`w-full flex items-center gap-2 text-left border-2 px-2 py-1 ${
-                                selected
-                                  ? "border-[#FF5C97] bg-[#FFF0F6] shadow-[3px_3px_0_#FF5C97]"
-                                  : "border-[#33263A] bg-white shadow-[2px_2px_0_#33263A]"
-                              }`}
-                            >
-                              {r.thumbnail ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={r.thumbnail} alt="" className="w-14 h-9 object-cover border border-[#33263A] flex-none" />
-                              ) : (
-                                <span className="font-pixel text-[#F43F5E] flex-none">▶</span>
-                              )}
-                              <span className="flex-1 min-w-0">
-                                <span className="font-pixel-body block text-lg leading-tight text-[#33263A] truncate">{r.title}</span>
-                                <span className="font-pixel-body block text-sm leading-none text-[#8A6F80] truncate">
-                                  {r.channelTitle ?? "YouTube Music"}
-                                </span>
-                              </span>
-                              {selected && <span className="font-pixel text-[#FF5C97] text-[8px] flex-none">♪ JADI BACKSOUND</span>}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                  {bgYtVideo && !musicOn && (
-                    <p className="basis-full font-pixel-body text-center text-base leading-tight text-[#8A63EF]">
-                      ♪ {bgYtVideo.title}
-                      {bgYtVideo.channelTitle ? ` — ${bgYtVideo.channelTitle}` : ""} siap... pencet PUTAR ya ♥
-                    </p>
-                  )}
-                </>
-              ) : (
-                <>
-                  {playlists.length === 0 ? (
+                {musicSource === "library" ? (
+                  musicTracks.length === 0 ? (
                     <span className="font-pixel-body text-base sm:text-lg leading-none text-[#B08CA0]">
-                      Belum ada playlist... tambahkan lagu lewat Admin ya ♥
+                      Belum ada lagu ♥
                     </span>
                   ) : (
                     <>
                       <select
-                        value={currentPlaylist?.id ?? ""}
-                        onChange={(e) => selectPlaylist(e.target.value)}
-                        aria-label="Pilih playlist"
+                        value={currentTrack?.id ?? ""}
+                        onChange={(e) => selectLibraryTrack(e.target.value)}
+                        aria-label="Pilih lagu dari perpustakaan"
                         className="pixel-input font-pixel-body text-lg leading-none px-2 py-1.5 max-w-[220px]"
                       >
-                        {playlists.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            ♪ {p.title} ({p.tracks.length})
+                        {musicTracks.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.source === "youtube" ? "▶ " : "♪ "}
+                            {t.title}
+                            {t.artist ? ` — ${t.artist}` : ""}
                           </option>
                         ))}
                       </select>
-
-                      <p className="basis-full font-pixel-body text-center text-base leading-tight text-[#8A63EF]">
-                        {playlistTrack
-                          ? `${musicOn ? "♪ Lagi muter" : "♪ Siap putar"}: ${playlistTrack.title} (${playlistIndex + 1}/${currentPlaylist?.tracks.length}) — muter terus pelan-pelan aja ya ♥`
-                          : "Playlist ini masih kosong... tambahkan lagu di Admin ya ♥"}
-                      </p>
                     </>
-                  )}
-                </>
-              )}
+                  )
+                ) : musicSource === "youtube" ? (
+                  <>
+                    <span className="flex gap-2 w-full sm:w-auto">
+                      <input
+                        value={bgYtQuery}
+                        onChange={(e) => setBgYtQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void searchBgYoutube();
+                          }
+                        }}
+                        placeholder="Cari lagu..."
+                        aria-label="Cari lagu YouTube untuk backsound"
+                        className="pixel-input font-pixel-body flex-1 sm:w-56 px-3 py-1.5 text-lg leading-none"
+                        maxLength={100}
+                      />
+                      <button
+                        type="button"
+                        disabled={bgYtBusy || !bgYtQuery.trim()}
+                        onClick={() => void searchBgYoutube()}
+                        className="pixel-btn bg-[#F43F5E] text-white font-pixel text-[8px] px-3 py-2 leading-relaxed flex-none disabled:opacity-60"
+                      >
+                        {bgYtBusy ? "..." : "CARI ▶"}
+                      </button>
+                    </span>
 
-              {/* Transport standar: acak, sebelumnya, putar/matiin, berikutnya, loop, volume */}
-              <div
-                className="basis-full flex flex-wrap items-center justify-center gap-1.5"
-                role="group"
-                aria-label="Kontrol putar musik"
-              >
-                <button
-                  type="button"
-                  onClick={toggleShuffle}
-                  aria-pressed={shuffle}
-                  title="Acak urutan putar"
-                  className={`pixel-btn font-pixel text-[8px] px-2.5 py-2 leading-none ${
-                    shuffle ? "bg-[#FF5C97] text-white" : "bg-white text-[#33263A]"
-                  }`}
-                >
-                  ⇄ ACAK
-                </button>
-                <button
-                  type="button"
-                  onClick={prevTrack}
-                  disabled={musicSource === "youtube" || !canToggleMusic}
-                  aria-label="Lagu sebelumnya"
-                  className="pixel-btn bg-white text-[#33263A] font-pixel text-[10px] px-2.5 py-2 leading-none disabled:opacity-40"
-                >
-                  ‹‹
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void toggleMusic()}
-                  disabled={!canToggleMusic}
-                  aria-pressed={musicOn}
-                  className={`pixel-btn font-pixel text-[8px] px-3 py-2 leading-relaxed disabled:opacity-50 ${
-                    musicOn ? "bg-[#FF5C97] text-white" : "bg-white text-[#FF5C97]"
-                  }`}
-                  style={musicOn ? undefined : { borderColor: "#FF5C97" }}
-                >
-                  {musicOn ? "❚❚ MATIIN" : "▶ PUTAR"}
-                </button>
-                <button
-                  type="button"
-                  onClick={nextTrack}
-                  disabled={musicSource === "youtube" || !canToggleMusic}
-                  aria-label="Lagu berikutnya"
-                  className="pixel-btn bg-white text-[#33263A] font-pixel text-[10px] px-2.5 py-2 leading-none disabled:opacity-40"
-                >
-                  ››
-                </button>
-                <button
-                  type="button"
-                  onClick={cycleLoopMode}
-                  aria-label={`Mode loop: ${loopMode}`}
-                  title="Ganti mode loop: mati, semua, ulangi satu lagu"
-                  className={`pixel-btn font-pixel text-[8px] px-2.5 py-2 leading-none ${
-                    loopMode === "off" ? "bg-white text-[#8A6F80]" : "bg-[#8A63EF] text-white"
-                  }`}
-                  style={{ borderColor: "#8A63EF" }}
-                >
-                  ↻ LOOP {loopMode === "one" ? "1" : loopMode.toUpperCase()}
-                </button>
-                {volumeStepper}
-              </div>
-            </div>
-            </div>
-
-            {/* Preview isi playlist dengan cover YouTube — klik buat lompat */}
-            {musicSource === "playlist" && currentPlaylist && (
-              <div className="mt-4">
-                <h3 className="font-pixel text-[10px] sm:text-xs text-[#D94F7C] leading-relaxed">
-                  ♪ ISI PLAYLIST — {currentPlaylist.title.toUpperCase()} ({currentPlaylist.tracks.length})
-                </h3>
-                {currentPlaylist.tracks.length === 0 ? (
-                  <p className="font-pixel-body text-lg text-[#B08CA0] leading-tight mt-2">
-                    Playlist ini masih kosong... tambahkan lagu di Admin ya ♥
-                  </p>
+                    {bgYtError && (
+                      <p role="alert" className="basis-full font-pixel-body text-base leading-tight text-[#9B1C31] text-center">
+                        ⚠ {bgYtError}
+                      </p>
+                    )}
+                    {bgYtResults.length > 0 && (
+                      <ul className="basis-full max-h-44 overflow-y-auto overscroll-contain space-y-1.5">
+                        {bgYtResults.map((r) => {
+                          const selected = bgYtVideo?.videoId === r.videoId;
+                          return (
+                            <li key={r.videoId}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  selectYoutubeVideo({
+                                    videoId: r.videoId,
+                                    title: r.title,
+                                    channelTitle: r.channelTitle,
+                                  })
+                                }
+                                aria-pressed={selected}
+                                className={`w-full flex items-center gap-2 text-left border-2 px-2 py-1 ${
+                                  selected
+                                    ? "border-[#FF5C97] bg-[#FFF0F6] shadow-[3px_3px_0_#FF5C97]"
+                                    : "border-[#33263A] bg-white shadow-[2px_2px_0_#33263A]"
+                                }`}
+                              >
+                                {r.thumbnail ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={r.thumbnail} alt="" className="w-14 h-9 object-cover border border-[#33263A] flex-none" />
+                                ) : (
+                                  <span className="font-pixel text-[#F43F5E] flex-none">▶</span>
+                                )}
+                                <span className="flex-1 min-w-0">
+                                  <span className="font-pixel-body block text-lg leading-tight text-[#33263A] truncate">{r.title}</span>
+                                  <span className="font-pixel-body block text-sm leading-none text-[#8A6F80] truncate">
+                                    {r.channelTitle ?? "YouTube Music"}
+                                  </span>
+                                </span>
+                                {selected && <span className="font-pixel text-[#FF5C97] text-[9px] flex-none">♪</span>}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {bgYtVideo && !musicOn && (
+                      <p className="basis-full font-pixel-body text-center text-base leading-tight text-[#8A63EF] truncate">
+                        ♪ {bgYtVideo.title}
+                      </p>
+                    )}
+                  </>
                 ) : (
-                  <ol className="mt-2 space-y-1.5 max-h-80 overflow-y-auto overscroll-contain pr-1">
-                    {currentPlaylist.tracks.map((t, i) => {
-                      const active = i === playlistIndex;
-                      return (
-                        <li key={t.id}>
-                          <button
-                            type="button"
-                            onClick={() => jumpToPlaylistIndex(i)}
-                            aria-current={active ? "true" : undefined}
-                            title={active ? "Lagu ini yang sedang diputar" : `Putar: ${t.title}`}
-                            className={`w-full flex items-center gap-2.5 text-left border-2 px-2 py-1.5 ${
-                              active
-                                ? "border-[#FF5C97] bg-[#FFF0F6] shadow-[3px_3px_0_#FF5C97]"
-                                : "border-[#33263A] bg-white shadow-[2px_2px_0_#33263A]"
-                            }`}
-                          >
-                            <span className="font-pixel text-[10px] text-[#B08CA0] w-6 flex-none text-center">
-                              {active ? "♪" : i + 1}
-                            </span>
-                            <MusicCover
-                              videoId={t.youtubeId}
-                              title={t.title}
-                              className="w-20 aspect-video object-cover border border-[#33263A] flex-none bg-[#FFE4EE]"
-                            />
-                            <span className="flex-1 min-w-0">
-                              <span className="font-pixel-body block text-lg leading-tight text-[#33263A] truncate">
-                                {t.title}
-                              </span>
-                              <span className="font-pixel-body block text-sm leading-none text-[#8A6F80] truncate">
-                                {t.channelTitle ?? "YouTube Music"}
-                              </span>
-                            </span>
-                            {active && (
-                              <span className="font-pixel text-[8px] text-[#FF5C97] flex-none">
-                                {musicOn ? "MUTER ♪" : "LAGU INI"}
-                              </span>
-                            )}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
+                  <>
+                    {playlists.length === 0 ? (
+                      <span className="font-pixel-body text-base sm:text-lg leading-none text-[#B08CA0]">
+                        Belum ada playlist ♥
+                      </span>
+                    ) : (
+                      <>
+                        <select
+                          value={currentPlaylist?.id ?? ""}
+                          onChange={(e) => selectPlaylist(e.target.value)}
+                          aria-label="Pilih playlist"
+                          className="pixel-input font-pixel-body text-lg leading-none px-2 py-1.5 max-w-[220px]"
+                        >
+                          {playlists.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              ♪ {p.title} ({p.tracks.length})
+                            </option>
+                          ))}
+                        </select>
+
+                        {playlistTrack && (
+                          <p className="basis-full font-pixel-body text-center text-base leading-tight text-[#8A63EF] truncate">
+                            ♪ {playlistTrack.title} ({playlistIndex + 1}/{currentPlaylist?.tracks.length})
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </>
                 )}
+
+                {/* Transport standar: acak, sebelumnya, putar/matiin, berikutnya, loop, volume */}
+                <div
+                  className="basis-full flex flex-wrap items-center justify-center gap-1.5"
+                  role="group"
+                  aria-label="Kontrol putar musik"
+                >
+                  <button
+                    type="button"
+                    onClick={toggleShuffle}
+                    aria-pressed={shuffle}
+                    title="Acak urutan putar"
+                    className={`pixel-btn font-pixel text-[8px] px-2.5 py-2 leading-none ${
+                      shuffle ? "bg-[#FF5C97] text-white" : "bg-white text-[#33263A]"
+                    }`}
+                  >
+                    ⇄
+                  </button>
+                  <button
+                    type="button"
+                    onClick={prevTrack}
+                    disabled={musicSource === "youtube" || !canToggleMusic}
+                    aria-label="Lagu sebelumnya"
+                    className="pixel-btn bg-white text-[#33263A] font-pixel text-[10px] px-2.5 py-2 leading-none disabled:opacity-40"
+                  >
+                    ‹‹
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleMusic}
+                    disabled={!canToggleMusic}
+                    aria-pressed={musicOn}
+                    className={`pixel-btn font-pixel text-[8px] px-3 py-2 leading-relaxed disabled:opacity-50 ${
+                      musicOn ? "bg-[#FF5C97] text-white" : "bg-white text-[#FF5C97]"
+                    }`}
+                    style={musicOn ? undefined : { borderColor: "#FF5C97" }}
+                  >
+                    {musicOn ? "❚❚" : "▶"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={nextTrack}
+                    disabled={musicSource === "youtube" || !canToggleMusic}
+                    aria-label="Lagu berikutnya"
+                    className="pixel-btn bg-white text-[#33263A] font-pixel text-[10px] px-2.5 py-2 leading-none disabled:opacity-40"
+                  >
+                    ››
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cycleLoopMode}
+                    aria-label={`Mode loop: ${loopMode}`}
+                    title="Ganti mode loop: mati, semua, ulangi satu lagu"
+                    className={`pixel-btn font-pixel text-[8px] px-2.5 py-2 leading-none ${
+                      loopMode === "off" ? "bg-white text-[#8A6F80]" : "bg-[#8A63EF] text-white"
+                    }`}
+                    style={{ borderColor: "#8A63EF" }}
+                  >
+                    ↻{loopMode === "one" ? "¹" : loopMode === "all" ? "∞" : ""}
+                  </button>
+                  {volumeStepper}
+                </div>
               </div>
-            )}
+              </div>
+
+              {/* Preview isi playlist dengan cover YouTube — klik buat lompat */}
+              {musicSource === "playlist" && currentPlaylist && (
+                <div className="mt-4">
+                  <h3 className="font-pixel text-[9px] text-[#D94F7C] leading-relaxed">
+                    ♪ {currentPlaylist.title.toUpperCase()} ({currentPlaylist.tracks.length})
+                  </h3>
+                  {currentPlaylist.tracks.length === 0 ? (
+                    <p className="font-pixel-body text-lg text-[#B08CA0] leading-tight mt-2">
+                      Kosong ♥
+                    </p>
+                  ) : (
+                    <ol className="mt-2 space-y-1.5 max-h-80 overflow-y-auto overscroll-contain pr-1">
+                      {currentPlaylist.tracks.map((t, i) => {
+                        const active = i === playlistIndex;
+                        return (
+                          <li key={t.id}>
+                            <button
+                              type="button"
+                              onClick={() => jumpToPlaylistIndex(i)}
+                              aria-current={active ? "true" : undefined}
+                              title={active ? "Lagu ini yang sedang diputar" : `Putar: ${t.title}`}
+                              className={`w-full flex items-center gap-2.5 text-left border-2 px-2 py-1.5 ${
+                                active
+                                  ? "border-[#FF5C97] bg-[#FFF0F6] shadow-[3px_3px_0_#FF5C97]"
+                                  : "border-[#33263A] bg-white shadow-[2px_2px_0_#33263A]"
+                              }`}
+                            >
+                              <span className="font-pixel text-[10px] text-[#B08CA0] w-6 flex-none text-center">
+                                {active ? "♪" : i + 1}
+                              </span>
+                              <MusicCover
+                                videoId={t.youtubeId}
+                                title={t.title}
+                                className="w-20 aspect-video object-cover border border-[#33263A] flex-none bg-[#FFE4EE]"
+                              />
+                              <span className="flex-1 min-w-0">
+                                <span className="font-pixel-body block text-lg leading-tight text-[#33263A] truncate">
+                                  {t.title}
+                                </span>
+                                <span className="font-pixel-body block text-sm leading-none text-[#8A6F80] truncate">
+                                  {t.channelTitle ?? "YouTube Music"}
+                                </span>
+                              </span>
+                              {active && (
+                                <span className="font-pixel text-[8px] text-[#FF5C97] flex-none">
+                                  ♪
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </div>
+              )}
           </section>
         )}
 
-        {/* Panel kustomisasi (toggle dari header) */}
-        {customOpen && customDraft && (
-          <CustomizePanel
-            draft={customDraft}
-            onChange={setCustomDraft}
-            onSave={saveCustomize}
-            onCancel={closeCustomize}
-            saving={customSaving}
-            error={customError}
-          />
-        )}
-
         {activePage === "progress" && (
-          <div className="space-y-4 animate-fade-in-up">
-            {/* Sub-navigasi Progress: laci-laci di meja */}
-            <div className="room-shelf p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <p className="pixel-micro text-[#8C5834]">◆ LACI CATATAN</p>
-                <p className="font-pixel-body text-base leading-none text-[#7D677C]">
-                  pilih bagiannya ya — satu-satu aja, pelan-pelan ♥
-                </p>
-              </div>
-              <nav aria-label="Bagian Progress" className="flex gap-2 flex-wrap">
-                {PROGRESS_TABS.map((t, i) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    onClick={() => goToProgressTab(t.key)}
-                    aria-current={progressTab === t.key ? "page" : undefined}
-                    className={`room-door font-pixel text-[8px] sm:text-[9px] px-3 py-2.5 leading-relaxed whitespace-nowrap ${
-                      progressTab === t.key ? "" : "bg-[#FFF8EC]"
-                    }`}
-                    data-active={progressTab === t.key}
-                  >
-                    <span className="opacity-60 mr-1.5">0{i + 1}</span>
-                    {t.glyph} {t.label.toUpperCase()}
-                  </button>
-                ))}
-              </nav>
-              <div aria-hidden className="room-shelf-plank -mx-3 -mb-3 mt-3" />
-            </div>
+          <div className="space-y-3 animate-fade-in-up">
+            <nav aria-label="Bagian Progress" className="flex gap-2 flex-wrap">
+              {PROGRESS_TABS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => goToProgressTab(t.key)}
+                  aria-current={progressTab === t.key ? "page" : undefined}
+                  data-active={progressTab === t.key}
+                  className={`room-door font-pixel text-[8px] sm:text-[9px] px-3 py-2 leading-relaxed whitespace-nowrap ${
+                    progressTab === t.key ? "" : "bg-[#FFF8EC]"
+                  }`}
+                >
+                  {t.glyph} {t.label.toUpperCase()}
+                </button>
+              ))}
+            </nav>
 
             {progressTab === "ringkasan" && (
-              <div className="grid xl:grid-cols-[280px_minmax(0,1fr)] gap-4 items-start">
+              <div className="grid md:grid-cols-[240px_minmax(0,1fr)] gap-3 items-start">
                 <ProgressTracker daysTogether={daysTogether} />
                 <PlayerProgress
                   playerStats={currentStat ? [currentStat] : []}
@@ -1631,30 +1731,21 @@ export default function Dashboard({ petId }: { petId: string }) {
         {activePage === "botol" && (
           <>
             {/* Rak botol pesan berjangka buat diri sendiri di masa depan */}
-            <section className="room-note p-4 sm:p-5 pt-6 animate-fade-in-up" aria-label="Rak botol pesan untuk diriku di masa depan">
-              <h3 className="font-pixel text-[10px] sm:text-xs text-[#B83E69] leading-relaxed mb-1.5">
-                ◆ RAK BOTOL BUAT DIRIKU DI MASA DEPAN
+            <section className="room-note p-3 sm:p-4 animate-fade-in-up" aria-label="Rak botol">
+              <h3 className="font-pixel text-[10px] text-[#B83E69] leading-relaxed mb-3">
+                ◆ BOTOL
               </h3>
-              <p className="font-pixel-body text-lg sm:text-xl leading-tight text-[#7D677C] mb-4">
-                Tulis pesan buat dirimu sendiri di masa depan. Kunci botolnya, lalu biar waktu
-                yang bekerja — isinya baru terbuka sebagai kejutan hangat, tanpa ada yang perlu
-                buru-buru ♥
-              </p>
 
               {openedCapsule && (
-                <div role="status" className="mb-4 border-[3px] border-[#FF5C97] bg-[#FFF0F6] shadow-[4px_4px_0_#FF5C97] px-4 py-3">
-                  <p className="font-pixel text-[8px] text-[#D94F7C] leading-relaxed mb-1.5">
-                    ♥ BOTOLMU DARI {openedCapsule.authorName ?? "SAE"} SUDAH TERBUKA ♥
-                  </p>
+                <div role="status" className="mb-3 border-[3px] border-[#FF5C97] bg-[#FFF0F6] shadow-[4px_4px_0_#FF5C97] p-3">
                   <p className="font-pixel-body text-2xl leading-tight text-[#33263A] break-words">
                     {openedCapsule.content}
                   </p>
                   {openedCapsule.songUrl && (
-                    <div className="mt-3 border-2 border-[#A183F5] bg-white px-3 py-2">
+                    <div className="mt-2 border-2 border-[#A183F5] bg-white p-2">
                       <p className="font-pixel-body text-lg leading-tight text-[#8A63EF]">
-                        ♪ {openedCapsule.songTitle ?? "Lagunya"}
-                        {openedCapsule.songArtist ? ` — ${openedCapsule.songArtist}` : ""} ikut
-                        dibungkus bareng botol ini... dengerin pelan-pelan ya ♥
+                        ♪ {openedCapsule.songTitle ?? "Lagu"}
+                        {openedCapsule.songArtist ? ` — ${openedCapsule.songArtist}` : ""}
                       </p>
                       {openedYoutubeId ? (
                         <iframe
@@ -1684,18 +1775,18 @@ export default function Dashboard({ petId }: { petId: string }) {
                     className="pixel-btn bg-white text-[#D94F7C] font-pixel text-[8px] px-3 py-1.5 leading-relaxed mt-2"
                     style={{ borderColor: "#FF5C97" }}
                   >
-                    TUTUP PELAN-PELAN
+                    ✕
                   </button>
                 </div>
               )}
 
-              <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-5 items-start">
-              <div className="room-shelf p-3">
-                <p className="pixel-micro text-[#8C5834] mb-2.5">◆ BOTOL DI RAK ({capsules.length})</p>
-              <ul className="space-y-2">
+              <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 items-start">
+              <div className="room-shelf p-2.5">
+                <p className="pixel-micro text-[#8C5834] mb-2">◆ RAK ({capsules.length})</p>
+              <ul className="space-y-1.5">
                 {capsules.length === 0 && (
                   <li className="font-pixel-body text-xl text-[#B08CA0] leading-tight">
-                    Belum ada botol di rak... tulis yang pertama ya ♥
+                    Belum ada ♥
                   </li>
                 )}
                 {capsules.map((c) => (
@@ -1715,59 +1806,45 @@ export default function Dashboard({ petId }: { petId: string }) {
                     </span>
                     <span className="flex-1 min-w-0">
                       <span className="font-pixel-body block text-xl leading-tight text-[#33263A] truncate">
-                        Botol dari {c.authorName ?? "diriku"}
-                        {c.locked ? " — masih terkunci" : " — sudah terbuka ♥"}
-                      </span>
-                      <span className="font-pixel-body block text-base leading-none text-[#8A6F80]">
-                        {c.locked
-                          ? `Terbuka ${c.daysRemaining} hari lagi... pelan-pelan aja ya`
-                          : c.openedAt
-                            ? "Sudah pernah dibuka ♥"
-                            : "Menunggu dibuka... pelan-pelan aja ya"}
+                        {c.locked ? `◈ ${c.daysRemaining}h` : "♥ Terbuka"}
                       </span>
                       {!c.locked && c.songTitle && (
-                        <span className="font-pixel-body block text-base leading-none text-[#8A63EF] mt-0.5">
+                        <span className="font-pixel-body block text-base leading-none text-[#8A63EF] mt-0.5 truncate">
                           ♪ {c.songTitle}
-                          {c.songArtist ? ` — ${c.songArtist}` : ""} ikut di dalamnya ♥
                         </span>
                       )}
                     </span>
-                    {c.locked ? (
-                      <span className="font-pixel text-[8px] text-[#8A6F80] flex-none">TERKUNCI</span>
-                    ) : (
+                    {!c.locked && (
                       <button
                         type="button"
                         onClick={() => void openCapsule(c.id)}
-                        className="pixel-btn bg-[#FF5C97] text-white font-pixel text-[8px] px-3 py-2 leading-relaxed flex-none"
+                        aria-label="Buka botol"
+                        className="pixel-btn bg-[#FF5C97] text-white font-pixel text-[9px] px-3 py-2 leading-none flex-none"
                       >
-                        BUKA ♥
+                        ♥
                       </button>
                     )}
                   </li>
                 ))}
               </ul>
-                <div aria-hidden className="room-shelf-plank -mx-3 -mb-3 mt-3" />
+                <div aria-hidden className="room-shelf-plank -mx-2.5 -mb-2.5 mt-2" />
               </div>
 
-              <div>
-              <label className="font-pixel block text-[9px] text-[#B83E69] mb-2">
-                ♥ TULIS BOTOL BUAT DIRIMU SENDIRI
-              </label>
+              <div className="space-y-2">
               <textarea
                 value={capsuleContent}
                 onChange={(e) => setCapsuleContent(e.target.value)}
+                aria-label="Isi botol"
                 className="pixel-input font-pixel-body w-full px-3 py-2 text-xl leading-tight resize-none"
                 rows={3}
                 maxLength={CAPSULE_MAX_LENGTH}
-                placeholder="Pelan-pelan aja... tulis apa pun yang ingin kamu baca nanti ♥"
+                placeholder="Tulis untuk dirimu... ♥"
               />
-              <p className="font-pixel-body text-base leading-none text-[#B08CA0] text-right mt-1">
+              <p className="font-pixel-body text-base leading-none text-[#B08CA0] text-right">
                 {capsuleContent.length}/{CAPSULE_MAX_LENGTH}
               </p>
-              <div className="mt-2">
-                <p className="font-pixel block text-[8px] text-[#8A6F80] mb-1.5">
-                  ♪ BUNGKUS DENGAN LAGU? (OPSIONAL)
-                </p>
+              <div>
+                <p className="pixel-micro text-[#8A6F80] mb-1.5">♪ LAGU</p>
                 <div className="flex flex-wrap gap-1.5 mb-2" role="radiogroup" aria-label="Sumber lagu botol">
                   {(
                     [
@@ -1802,7 +1879,7 @@ export default function Dashboard({ petId }: { petId: string }) {
                       aria-label="Pilih lagu dari perpustakaan"
                       className="pixel-input font-pixel-body text-lg leading-none px-2 py-1.5 w-full sm:w-auto max-w-full"
                     >
-                      <option value="">Tanpa lagu — botolnya aja ♥</option>
+                      <option value="">Tanpa lagu</option>
                       {musicTracks.map((t) => (
                         <option key={t.id} value={t.id}>
                           ♪ {t.title}
@@ -1810,19 +1887,14 @@ export default function Dashboard({ petId }: { petId: string }) {
                         </option>
                       ))}
                     </select>
-                    <p className="font-pixel-body text-base leading-tight text-[#B08CA0] mt-1">
-                      {musicTracks.length === 0
-                        ? "Belum ada lagu di perpustakaan — botolnya tetap bisa jalan kok ♥"
-                        : "Lagunya baru ikut terdengar saat botolnya dibuka nanti... pas momennya ♥"}
-                    </p>
                   </>
                 )}
 
                 {capsuleSongSource === "file" && (
                   <>
                     <div className="flex flex-wrap items-center gap-2">
-                      <label className="pixel-btn bg-[#FF8F5E] text-white font-pixel text-[8px] px-3 py-2 leading-relaxed cursor-pointer">
-                        ♪ PILIH FILE LAGU
+                      <label className="pixel-btn bg-[#FF8F5E] text-white font-pixel text-[8px] px-3 py-2 leading-none cursor-pointer">
+                        ♪ PILIH FILE
                         <input
                           ref={capsuleFileRef}
                           type="file"
@@ -1830,7 +1902,7 @@ export default function Dashboard({ petId }: { petId: string }) {
                           className="hidden"
                           onChange={(e) => {
                             const f = e.target.files?.[0];
-                            setCapsuleFileLabel(f ? f.name : "Belum ada file dipilih");
+                            setCapsuleFileLabel(f ? f.name : "");
                           }}
                         />
                       </label>
@@ -1838,10 +1910,6 @@ export default function Dashboard({ petId }: { petId: string }) {
                         {capsuleFileLabel}
                       </span>
                     </div>
-                    <p className="font-pixel-body text-base leading-tight text-[#B08CA0] mt-1">
-                      File lagunya ikut dibungkus ke botol (maks 15MB) dan baru terdengar
-                      pas botolnya dibuka nanti ♥
-                    </p>
                   </>
                 )}
 
@@ -1857,7 +1925,7 @@ export default function Dashboard({ petId }: { petId: string }) {
                             void searchYoutube();
                           }
                         }}
-                        placeholder="Cari lagu di YouTube Music... mis: lagu sore"
+                        placeholder="Cari lagu..."
                         className="pixel-input font-pixel-body flex-1 min-w-0 px-3 py-2 text-xl leading-none"
                         maxLength={100}
                       />
@@ -1867,7 +1935,7 @@ export default function Dashboard({ petId }: { petId: string }) {
                         onClick={() => void searchYoutube()}
                         className="pixel-btn bg-[#F43F5E] text-white font-pixel text-[8px] px-3 flex-none disabled:opacity-60"
                       >
-                        {ytBusy ? "..." : "CARI ▶"}
+                        {ytBusy ? "..." : "▶"}
                       </button>
                     </div>
                     {ytError && (
@@ -1915,7 +1983,7 @@ export default function Dashboard({ petId }: { petId: string }) {
                                     {r.channelTitle ?? "YouTube Music"}
                                   </span>
                                 </span>
-                                {selected && <span className="font-pixel text-[#FF5C97] text-[8px] flex-none">♥ DIPILIH</span>}
+                                {selected && <span className="font-pixel text-[#FF5C97] text-[9px] flex-none">♥</span>}
                               </button>
                             </li>
                           );
@@ -1923,10 +1991,8 @@ export default function Dashboard({ petId }: { petId: string }) {
                       </ul>
                     )}
                     {ytSelected && (
-                      <p className="font-pixel-body text-base leading-tight text-[#8A63EF] mt-1.5">
-                        ♪ Terpilih: {ytSelected.title}
-                        {ytSelected.channelTitle ? ` — ${ytSelected.channelTitle}` : ""} — lagunya
-                        ikut dibungkus dan baru diputar pas botolnya dibuka ♥
+                      <p className="font-pixel-body text-base leading-tight text-[#8A63EF] mt-1.5 truncate">
+                        ♪ {ytSelected.title}
                       </p>
                     )}
                   </>
@@ -1953,12 +2019,9 @@ export default function Dashboard({ petId }: { petId: string }) {
                   onClick={() => void createCapsule()}
                   className="pixel-btn bg-[#A183F5] text-white font-pixel text-[8px] px-4 py-2.5 leading-relaxed ml-auto disabled:opacity-60"
                 >
-                  {capsuleBusy ? "..." : "SIMPAN KE BOTOL ♥"}
+                  {capsuleBusy ? "..." : "◆ SIMPAN ♥"}
                 </button>
               </div>
-              <p className="font-pixel-body text-base sm:text-lg leading-tight text-[#7D677C] mt-2">
-                Botolnya nunggu di rak ruangan sampai waktunya tiba — nggak ada notifikasi yang mendesak ♥
-              </p>
               </div>
               </div>
             </section>
@@ -1974,10 +2037,75 @@ export default function Dashboard({ petId }: { petId: string }) {
           <ActivityLogComponent logs={logs} />
         )}
 
+        {activePage === "panduan" && (
+          <GuideBook
+            stamps={stamps}
+            onStamp={earnStamp}
+            onTryAction={(a) => {
+              goToPage("panggung");
+              void performAction(a);
+            }}
+            onComposeBottle={(d) => {
+              setCapsuleDuration(d);
+              goToPage("botol");
+            }}
+            onToggleMeTime={() => void setMeTime(!myMeTime)}
+            meTimeActive={myMeTime}
+            theme={
+              cozyTheme ??
+              (pet.bgTheme === "night" || pet.bgTheme === "sunset" ? pet.bgTheme : "day")
+            }
+            onSetTheme={(t) => {
+              setCozyTheme(t);
+              saveCozy(t, cozyMode);
+              earnStamp("theme");
+            }}
+            ambientOn={ambientOn}
+            onToggleAmbient={toggleAmbient}
+            cozyMode={cozyMode}
+            onToggleCozy={toggleCozyMode}
+            musicOn={musicOn}
+            onToggleMusic={handleToggleMusic}
+            onOpenAchievements={() => {
+              goToProgressTab("pencapaian");
+              goToPage("progress");
+            }}
+          />
+        )}
+
         {/* Floating celebration */}
         <CelebrationModal achievement={newlyUnlocked} onClose={() => setNewlyUnlocked(null)} />
+
+        {/* Toast ringkas, tidak menggeser layout */}
+        {(notice || error) && (
+          <div className="fixed bottom-4 inset-x-0 mx-auto z-40 flex flex-col items-center gap-1.5 w-[min(92vw,420px)] pointer-events-none">
+            {notice && (
+              <div className="pointer-events-auto w-full flex items-center justify-between gap-2 border-[3px] border-[#2F9A70] bg-[#E4F6EB] shadow-[4px_4px_0_#2F9A70] px-3 py-2 font-pixel-body text-xl leading-none text-[#14532d] animate-toast-in">
+                <span className="truncate">♥ {notice}</span>
+                <button type="button" onClick={() => setNotice(null)} aria-label="Tutup notifikasi" className="font-pixel text-[9px] flex-none">✕</button>
+              </div>
+            )}
+            {error && (
+              <div role="alert" className="pointer-events-auto w-full flex items-center justify-between gap-2 pixel-error px-3 py-2 font-pixel-body text-xl leading-none animate-toast-in">
+                <span className="truncate">⚠ {error}</span>
+                <button type="button" onClick={() => setError(null)} aria-label="Tutup pesan" className="font-pixel text-[9px] flex-none">✕</button>
+              </div>
+            )}
+          </div>
+        )}
         </div>
       </CozyRoom>
+
+      {customOpen && customDraft && (
+        <CustomizePanel
+          draft={customDraft}
+          onChange={setCustomDraft}
+          onSave={saveCustomize}
+          onCancel={closeCustomize}
+          saving={customSaving}
+          error={customError}
+        />
+      )}
     </div>
   );
 }

@@ -11,13 +11,13 @@ export default function AchievementGallery({
   const totalCount = achievements.length;
   const pct = totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
   return (
-    <div className="pixel-card p-5 animate-fade-in-up">
+    <div className="pixel-card p-3 sm:p-4 animate-fade-in-up">
       <div className="flex items-baseline justify-between gap-2 mb-1.5">
-        <h3 className="font-pixel text-[10px] sm:text-xs text-[#D94F7C] leading-relaxed">
-          ★ ACHIEVEMENT
+        <h3 className="font-pixel text-[9px] text-[#D94F7C] leading-relaxed">
+          ★ PENCAPAIAN
         </h3>
         <span className="font-pixel-body text-lg leading-none text-[#8A6F80] flex-none">
-          {unlockedCount}/{totalCount} terbuka
+          {unlockedCount}/{totalCount}
         </span>
       </div>
       <div
@@ -52,7 +52,7 @@ export default function AchievementGallery({
               {a.unlocked ? a.title : "???"}
             </div>
             <div className="font-pixel-body text-lg leading-tight text-[#8A6F80] mt-1 min-h-10">
-              {a.unlocked ? a.description : "Rahasia... jangan dibuka dulu!"}
+              {a.unlocked ? a.description : "?"}
             </div>
             {a.isSecret && !a.unlocked && (
               <div className="absolute inset-0 flex items-center justify-center bg-[#FFF8EC]/75">
@@ -69,9 +69,6 @@ export default function AchievementGallery({
           </div>
         ))}
       </div>
-      <p className="mt-4 font-pixel-body text-lg text-[#B08CA0] text-center leading-tight">
-        {achievements.filter((a) => a.isSecret && !a.unlocked).length} pencapaian rahasia masih tersembunyi ♥
-      </p>
     </div>
   );
 }

@@ -25,7 +25,7 @@ export async function POST(
     const body = await req.json();
     const action = body?.action as string;
 
-    if (!ACTIONS.includes(action as never)) {
+    if (!(ACTIONS as readonly string[]).includes(action)) {
       return NextResponse.json({ error: "Action tidak valid." }, { status: 400 });
     }
 
